@@ -20,6 +20,14 @@ updates:
           - "fastapi"
           - "uvicorn*"
           - "pydantic*"
+    ignore:
+      # langchain-qdrant 1.2.x requires qdrant-client <1.16, and this service
+      # pins qdrant-client 1.20 to match its Qdrant 1.20 server
+      # (docker-compose.yml). 1.1.0 allows <2.0 and is what we run. A later
+      # release that relaxes the cap is proposed again; only 1.2.x is skipped.
+      # The group PR that carried it (#195) failed to resolve.
+      - dependency-name: "langchain-qdrant"
+        versions: ["1.2.x"]
     open-pull-requests-limit: 5
 
   # GitHub Actions
