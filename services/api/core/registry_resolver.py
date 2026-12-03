@@ -176,6 +176,9 @@ def resolve_all_bridge_targets(force_refresh: bool = False) -> list[dict]:
                 "pe_url": inst["pe_url"],
                 "source": "registry",
                 "instance": inst.get("id"),
+                # `follower` for a conformance follower (Rust, Go), which is
+                # written to like any engine and never votes (RealityEngine_CI#963).
+                "role": inst.get("role"),
                 "healthy": _probe_health(inst["re_url"]) and _probe_health(inst["pe_url"]),
             }
         )
