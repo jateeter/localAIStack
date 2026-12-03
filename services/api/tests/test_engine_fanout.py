@@ -165,8 +165,8 @@ def test_no_engines_returns_the_default():
 # any engine and never votes (QUORUM_CONTRACT.md section 1).
 FOLLOWERS = [
     {
-        "re_url": f"http://{n}-re",
-        "pe_url": f"http://{n}-pe",
+        "re_url": f"https://{n}-re",
+        "pe_url": f"https://{n}-pe",
         "instance": f"{n}-1",
         "role": "follower",
         "healthy": True,
