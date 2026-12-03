@@ -321,10 +321,16 @@ def _record_followers[T](label: str, answer: T, readings: list[tuple[str | None,
                 _follower_counts["agreed"] += 1
                 continue
             _follower_counts["differed"] += 1
-            _follower_differences.append({
-                "label": label, "at": time.time(), "instance": instance,
-                "difference": difference(answer, value), "reading": value, "voters": answer,
-            })
+            _follower_differences.append(
+                {
+                    "label": label,
+                    "at": time.time(),
+                    "instance": instance,
+                    "difference": difference(answer, value),
+                    "reading": value,
+                    "voters": answer,
+                }
+            )
         log.info("engine_fanout.follower_differs", label=label, instance=instance)
 
 

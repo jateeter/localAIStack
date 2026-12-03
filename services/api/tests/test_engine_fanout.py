@@ -164,8 +164,13 @@ def test_no_engines_returns_the_default():
 # RealityEngine_CI#963: a follower in the instance registry is written to like
 # any engine and never votes (QUORUM_CONTRACT.md section 1).
 FOLLOWERS = [
-    {"re_url": f"http://{n}-re", "pe_url": f"http://{n}-pe", "instance": f"{n}-1",
-     "role": "follower", "healthy": True}
+    {
+        "re_url": f"http://{n}-re",
+        "pe_url": f"http://{n}-pe",
+        "instance": f"{n}-1",
+        "role": "follower",
+        "healthy": True,
+    }
     for n in ("rust", "go")
 ]
 
@@ -174,7 +179,9 @@ FOLLOWERS = [
 def voters_and_followers(monkeypatch):
     # Registry order puts a follower first, to show a voter still leads.
     listed = [FOLLOWERS[0], *ENGINES, FOLLOWERS[1]]
-    monkeypatch.setattr(engine_fanout, "resolve_all_bridge_targets", lambda: [dict(e) for e in listed])
+    monkeypatch.setattr(
+        engine_fanout, "resolve_all_bridge_targets", lambda: [dict(e) for e in listed]
+    )
     bridge_binding.set_initiating_instance(None)
     yield
     bridge_binding.set_initiating_instance(None)
@@ -182,16 +189,27 @@ def voters_and_followers(monkeypatch):
 
 def test_a_follower_is_addressed_after_the_voters(voters_and_followers):
     assert [t["instance"] for t in engine_fanout.interaction_targets()] == [
-        "scala-1", "cpp-1", "lsp-1", "rust-1", "go-1"]
+        "scala-1",
+        "cpp-1",
+        "lsp-1",
+        "rust-1",
+        "go-1",
+    ]
 
 
 def test_a_differing_follower_is_not_an_engine_divergence(voters_and_followers):
     engine_fanout.interaction_targets()
     answer = engine_fanout.agree(
         "routing",
-        [("scala-1", "generate"), ("cpp-1", "generate"), ("lsp-1", "generate"),
-         ("rust-1", "rewrite"), ("go-1", "generate")],
-        "abort")
+        [
+            ("scala-1", "generate"),
+            ("cpp-1", "generate"),
+            ("lsp-1", "generate"),
+            ("rust-1", "rewrite"),
+            ("go-1", "generate"),
+        ],
+        "abort",
+    )
     assert answer == "generate"
     report = engine_fanout.parity_report()
     assert report["counts"]["agreed"] == 1 and report["counts"]["diverged"] == 0
@@ -207,9 +225,15 @@ def test_a_follower_cannot_break_or_form_the_voters_parity(voters_and_followers)
     # The voters split: a divergence naming the voters only, whatever the followers say.
     answer = engine_fanout.agree(
         "routing",
-        [("scala-1", "generate"), ("cpp-1", "rewrite"), ("lsp-1", "generate"),
-         ("rust-1", "generate"), ("go-1", "generate")],
-        "abort")
+        [
+            ("scala-1", "generate"),
+            ("cpp-1", "rewrite"),
+            ("lsp-1", "generate"),
+            ("rust-1", "generate"),
+            ("go-1", "generate"),
+        ],
+        "abort",
+    )
     assert answer == "generate"
     report = engine_fanout.parity_report()
     assert report["counts"]["diverged"] == 1
@@ -217,7 +241,9 @@ def test_a_follower_cannot_break_or_form_the_voters_parity(voters_and_followers)
 
 
 def test_followers_alone_are_reduced_as_before(monkeypatch):
-    monkeypatch.setattr(engine_fanout, "resolve_all_bridge_targets", lambda: [dict(f) for f in FOLLOWERS])
+    monkeypatch.setattr(
+        engine_fanout, "resolve_all_bridge_targets", lambda: [dict(f) for f in FOLLOWERS]
+    )
     engine_fanout.interaction_targets()
     assert engine_fanout.agree("x", [("rust-1", 1), ("go-1", 1)], 0) == 1
     assert engine_fanout.parity_report()["counts"]["agreed"] == 1
