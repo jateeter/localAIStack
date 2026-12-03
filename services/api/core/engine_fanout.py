@@ -18,6 +18,13 @@ The rule this module implements:
   computing per engine would hand engines in parity different stimulus; one
   computation, broadcast, is what keeps localAI from being the source of
   divergence.
+* **A follower is written to and never votes** (RealityEngine_CI#963,
+  QUORUM_CONTRACT.md section 1). An instance the registry marks
+  ``role: follower`` (Rust, Go) gets the same values as every engine, so it
+  holds localAI's slice as the voters do, but ``agree()`` reduces over the
+  voters alone. A follower reading that differs from theirs is recorded under
+  ``followers`` in ``parity_report()``, never as an engine divergence, and the
+  interaction never proceeds on a follower's reading while a voter answered.
 * **Engines in parity must answer alike.** Each engine's reading of the result
   (a routing decision, a health state, a session context) is compared with
   ``agree()``. Equal readings are the parity case. Unequal readings are recorded
@@ -83,6 +90,11 @@ _differences: dict[str, dict[str, float]] = {}
 _record_lock = threading.Lock()
 _MAX_CAUSAL = 50
 _causal: deque[dict] = deque(maxlen=_MAX_CAUSAL)
+# The followers among the addressed engines (role: follower), and their
+# readings that differ from the voters' agreed one.
+_followers: set[str] = set()
+_follower_counts = {"agreed": 0, "differed": 0}
+_follower_differences: deque[dict] = deque(maxlen=_MAX_DIVERGENCES)
 
 
 def _all_healthy_targets() -> list[dict]:
@@ -96,10 +108,13 @@ def _all_healthy_targets() -> list[dict]:
             "re_url": t["re_url"],
             "pe_url": t["pe_url"],
             "instance": t.get("instance"),
+            "role": t.get("role"),
             "healthy": t.get("healthy"),
         }
         for t in resolve_all_bridge_targets()
     ]
+    # Voters first, so a broadcast proceeds on a voter whatever the registry order.
+    every.sort(key=lambda t: t.get("role") == "follower")
     # Healthy engines only: an unreachable one would cost every interaction its
     # probe timeout. With none healthy, the first is still addressed — the same
     # fallback the single-target resolver makes — so the interaction degrades
@@ -109,6 +124,9 @@ def _all_healthy_targets() -> list[dict]:
         t.pop("healthy", None)
     with _targets_lock:
         _targets_cache.update({"at": now, "targets": targets})
+    with _record_lock:
+        _followers.clear()
+        _followers.update(str(t["instance"]) for t in every if t.get("role") == "follower")
     return targets
 
 
@@ -116,6 +134,8 @@ def reset_cache() -> None:
     """Forget the cached engine enumeration (tests, and a deploy changing engines)."""
     with _targets_lock:
         _targets_cache.update({"at": 0.0, "targets": None})
+    with _record_lock:
+        _followers.clear()
 
 
 def interaction_targets() -> list[dict]:
@@ -246,6 +266,13 @@ def agree[T](label: str, results: list[tuple[str | None, T]], default: T) -> T:
     """
     if not results:
         return default
+    with _record_lock:
+        followers = set(_followers)
+    voters = [r for r in results if str(r[0]) not in followers]
+    if voters and len(voters) < len(results):
+        answer = agree(label, voters, default)
+        _record_followers(label, answer, [r for r in results if str(r[0]) in followers])
+        return answer
     first = results[0][1]
     if len(results) == 1:
         with _record_lock:
@@ -286,6 +313,21 @@ def agree[T](label: str, results: list[tuple[str | None, T]], default: T) -> T:
     return first
 
 
+def _record_followers[T](label: str, answer: T, readings: list[tuple[str | None, T]]) -> None:
+    """Hold each follower's reading against the voters' answer; never a vote."""
+    for instance, value in readings:
+        with _record_lock:
+            if value == answer:
+                _follower_counts["agreed"] += 1
+                continue
+            _follower_counts["differed"] += 1
+            _follower_differences.append({
+                "label": label, "at": time.time(), "instance": instance,
+                "difference": difference(answer, value), "reading": value, "voters": answer,
+            })
+        log.info("engine_fanout.follower_differs", label=label, instance=instance)
+
+
 def _count_interaction(result: str) -> None:
     from core import metrics
 
@@ -310,6 +352,12 @@ def parity_report() -> dict[str, Any]:
                 for label, d in sorted(_differences.items())
             },
             "recentDivergences": list(_divergences),
+            # Held against the voters' answer, never counted in the parity above.
+            "followers": {
+                "instances": sorted(_followers),
+                "counts": dict(_follower_counts),
+                "recentDifferences": list(_follower_differences),
+            },
             "llmDrift": _llm_drift_report(),
             "causal": list(_causal)[-10:],
         }
@@ -326,6 +374,9 @@ def reset_parity_report() -> None:
         _divergences.clear()
         _differences.clear()
         _causal.clear()
+        _follower_differences.clear()
+        for key in _follower_counts:
+            _follower_counts[key] = 0
         for key in _counts:
             _counts[key] = 0
     from core import llm_drift
