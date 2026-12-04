@@ -58,7 +58,7 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
         while data := await reader.read(_CHUNK):
             writer.write(data)
             await writer.drain()
-    except ConnectionError, asyncio.IncompleteReadError, OSError:
+    except (ConnectionError, asyncio.IncompleteReadError, OSError):
         pass
     finally:
         try:
@@ -66,7 +66,7 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
                 writer.write_eof()
             else:
                 writer.close()
-        except OSError, RuntimeError:
+        except (OSError, RuntimeError):
             pass
 
 
