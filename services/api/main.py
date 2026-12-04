@@ -81,6 +81,9 @@ async def lifespan(app: FastAPI):
                 log.info("rag_default_corpus", **r.as_dict())
         except Exception as e:
             log.warning("rag_default_corpus_not_seeded", error=str(e))
+            from core import rag_seed
+
+            rag_seed.record([], error=str(e)[:300])
     # Register Reality Engine sensor sources (graceful — PE may not be running)
     try:
         from core.reality_bridge import (

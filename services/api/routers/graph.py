@@ -59,9 +59,41 @@ class AgentRequest(BaseModel):
     system_prompt: str | None = None
 
 
+class ToolCall(BaseModel):
+    name: str
+    args: dict
+    result: str  # the tool's answer, cut at TOOL_RESULT_CHARS
+
+
 class AgentResponse(BaseModel):
     answer: str
     tool_calls_made: int
+    # Each tool call of the turn, in order: what the Manager's localAI panel
+    # shows (RealityEngine_Manager#298).
+    tool_calls: list[ToolCall] = []
+
+
+TOOL_RESULT_CHARS = 2000
+
+
+def tool_calls_of(messages: list) -> list[ToolCall]:
+    """The turn's tool calls in order, each joined to its result by call id."""
+    results = {
+        getattr(m, "tool_call_id", None): str(getattr(m, "content", ""))
+        for m in messages
+        if hasattr(m, "tool_call_id")
+    }
+    out = []
+    for m in messages:
+        for call in getattr(m, "tool_calls", None) or []:
+            out.append(
+                ToolCall(
+                    name=str(call.get("name", "")),
+                    args=dict(call.get("args") or {}),
+                    result=results.get(call.get("id"), "")[:TOOL_RESULT_CHARS],
+                )
+            )
+    return out
 
 
 @router.post("/agent", response_model=AgentResponse)
@@ -88,7 +120,20 @@ async def run_agent_graph(req: AgentRequest):
     return AgentResponse(
         answer=last_ai.content if last_ai else "",
         tool_calls_made=tool_calls,
+        tool_calls=tool_calls_of(result["messages"]),
     )
+
+
+@router.get("/agent/tools")
+async def agent_tools():
+    """The agent graph's tools and the model it runs (RealityEngine_Manager#298)."""
+    from config import get_settings
+    from graphs.agent_graph import TOOLS
+
+    return {
+        "model": get_settings().llm_model,
+        "tools": [{"name": t.name, "description": (t.description or "").strip()} for t in TOOLS],
+    }
 
 
 # ── Schema introspection ──────────────────────────────────────────────────────

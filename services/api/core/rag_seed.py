@@ -194,4 +194,21 @@ def seed_default_corpus(
     for logical in (s.collection_name, s.health_collection_name):
         ensure_collection(client, logical)
         results.append(reconcile(client, logical, chunks, embedder))
+    record(results)
     return results
+
+
+# The last seed this process ran, for GET /rag/status (Manager#298): when, and
+# each collection's result. None until a seed has run (or when it is off).
+LAST: dict | None = None
+
+
+def record(results: list[SeedResult], error: str | None = None) -> None:
+    import datetime
+
+    global LAST
+    LAST = {
+        "at": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "results": [r.as_dict() for r in results],
+        "error": error,
+    }
