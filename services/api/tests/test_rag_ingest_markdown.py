@@ -59,7 +59,11 @@ def test_markdown_upload_is_read_as_text(monkeypatch):
         files={"file": ("sleep_and_recovery.md", DOC.encode(), "text/markdown")},
     )
     assert r.status_code == 200, r.text
-    assert r.json() == {"filename": "sleep_and_recovery.md", "ingested_chunks": len(store.docs)}
+    assert r.json() == {
+        "filename": "sleep_and_recovery.md",
+        "ingested_chunks": len(store.docs),
+        "collection": "localai_docs",
+    }
     text = "\n".join(d.page_content for d in store.docs)
     assert text.startswith("# Sleep and recovery")
     assert "title: Sleep and recovery" not in text

@@ -166,6 +166,26 @@ line per collection with what it expected, added, kept and removed.
 - `RAG_SEED_ON_STARTUP=false` turns it off; `LOCALAI_HEALTH_DOCS_DIR` points it
   at another directory.
 
+### Managing the collections
+
+What the Manager's localAI panel uses (RealityEngine_Manager#298,
+`core/rag_documents.py`). Every route takes `collection=localai_docs|health_docs`
+(default `localai_docs`) and refuses any other name with 400.
+
+- `GET /rag/documents`: each source (`metadata.source`) with its chunk count,
+  `seed` (`true`, `false`, or `mixed` when a hand-ingested chunk shares a
+  default-corpus name) and `ingestedAt`, which ingest records from now on.
+- `DELETE /rag/documents?source=`: removes every chunk of a source, 404 when
+  there are none. A default-corpus source answers `returnsOnRestart: true` while
+  the seed is on: the next start puts it back.
+- `POST /rag/ingest/text` and `/rag/ingest/file` take `collection` too, and
+  stamp `ingested_at`.
+- `POST /rag/inspect` `{question, collection?, k?}`: the top-k chunks with their
+  relevance scores. It is a read: unlike `/rag/retrieve` it writes no retrieval
+  signal to the engines, and applies no threshold or re-rank.
+- `GET /rag/status`: the embedder, each collection's inventory row (as
+  `make reembed status` shows it) and the last seed this process ran.
+
 ### Changing the embedding model
 
 Vectors from two embedding models do not mix, even at the same dimension. So a
