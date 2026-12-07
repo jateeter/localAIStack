@@ -1,9 +1,9 @@
 # Web framework (0.165.2 fixes logger_provider.get_logger signature against opentelemetry-api 1.46+)
 fastapi==0.165.2
-uvicorn[standard]==0.54.0
+uvicorn[standard]==0.55.0
 python-multipart==0.0.34
 pydantic==2.14.4
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
 
 # LangChain + LangGraph
 langgraph==1.2.24
