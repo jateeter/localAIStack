@@ -14,6 +14,7 @@ from routers import (
     domain_evidence,
     graph,
     health,
+    mcp_proxy,
     models,
     observations,
     patient_wellness,
@@ -186,6 +187,7 @@ app.include_router(domain_evidence.router)
 app.include_router(graph.router)
 app.include_router(patient_wellness.router)
 app.include_router(observations.router)
+app.include_router(mcp_proxy.router)
 app.include_router(graphql_app, prefix="/graphql")
 app.include_router(graphql_events_router)
 
