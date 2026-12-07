@@ -33,7 +33,7 @@ docx2txt==0.9
 strawberry-graphql[fastapi]==0.341.3
 
 # Utilities
-httpx==0.28.1
+httpx==0.29.0
 tenacity==9.2.1
 structlog==26.1.0
 python-dotenv==1.2.4
