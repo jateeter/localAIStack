@@ -30,7 +30,7 @@ pypdf==7.2.0
 docx2txt==0.9
 
 # GraphQL (machine trigger receiver)
-strawberry-graphql[fastapi]==0.341.3
+strawberry-graphql[fastapi]==0.345.0
 
 # Utilities
 httpx==0.29.0
