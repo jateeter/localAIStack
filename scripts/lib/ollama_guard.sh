@@ -120,9 +120,21 @@ latest_ollama_version() {
     extract_semver "${tag:-}"
 }
 
+# On macOS the official installer updates the app; its CLI is the installed
+# version. A Homebrew ollama earlier on PATH shadows it: reading that one
+# reported "Using Ollama v0.40.16" right after upgrading the app to v0.40.19,
+# and every start upgraded again (RealityEngine_CI host-update notices).
+OLLAMA_APP="${OLLAMA_APP:-/Applications/Ollama.app}"
+
 installed_ollama_version() {
-    command -v ollama >/dev/null 2>&1 || return 0
-    extract_semver "$(ollama --version 2>&1 || true)"
+    local app_cli="$OLLAMA_APP/Contents/Resources/ollama" v=""
+    if [[ "$(uname -s)" == "Darwin" && -x "$app_cli" ]]; then
+        v="$(extract_semver "$("$app_cli" --version 2>&1 || true)")"
+    fi
+    if [[ -z "$v" ]] && command -v ollama >/dev/null 2>&1; then
+        v="$(extract_semver "$(ollama --version 2>&1 || true)")"
+    fi
+    echo "$v"
 }
 
 # Install or upgrade through the official installer. With a version, that
