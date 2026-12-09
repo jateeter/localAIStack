@@ -162,7 +162,9 @@ def test_no_engines_returns_the_default():
 
 
 # RealityEngine_CI#963: a follower in the instance registry is written to like
-# any engine and never votes (QUORUM_CONTRACT.md section 1).
+# any engine and never votes (QUORUM_CONTRACT.md section 1). The fixture ids
+# are rust and go, the followers this was written for; they vote since
+# RealityEngine_CI#839, which the test after these holds.
 FOLLOWERS = [
     {
         "re_url": f"https://{n}-re",
@@ -238,6 +240,24 @@ def test_a_follower_cannot_break_or_form_the_voters_parity(voters_and_followers)
     report = engine_fanout.parity_report()
     assert report["counts"]["diverged"] == 1
     assert set(report["recentDivergences"][-1]["readings"]) == {"scala-1", "cpp-1", "lsp-1"}
+
+
+def test_rust_and_go_without_a_role_are_voters(monkeypatch):
+    # RealityEngine_CI#839: rust-1 and go-1 register without a role, so a Rust
+    # reading that differs is an engine divergence naming all five.
+    voters = [*ENGINES, *({k: v for k, v in f.items() if k != "role"} for f in FOLLOWERS)]
+    monkeypatch.setattr(engine_fanout, "resolve_all_bridge_targets", lambda: [dict(e) for e in voters])
+    engine_fanout.interaction_targets()
+    engine_fanout.agree(
+        "routing",
+        [("scala-1", "generate"), ("cpp-1", "generate"), ("lsp-1", "generate"),
+         ("rust-1", "rewrite"), ("go-1", "generate")],
+        "abort",
+    )
+    report = engine_fanout.parity_report()
+    assert report["counts"]["diverged"] == 1
+    assert set(report["recentDivergences"][-1]["readings"]) == {"scala-1", "cpp-1", "lsp-1", "rust-1", "go-1"}
+    assert report["followers"]["instances"] == []
 
 
 def test_followers_alone_are_reduced_as_before(monkeypatch):
