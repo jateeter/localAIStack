@@ -246,17 +246,30 @@ def test_rust_and_go_without_a_role_are_voters(monkeypatch):
     # RealityEngine_CI#839: rust-1 and go-1 register without a role, so a Rust
     # reading that differs is an engine divergence naming all five.
     voters = [*ENGINES, *({k: v for k, v in f.items() if k != "role"} for f in FOLLOWERS)]
-    monkeypatch.setattr(engine_fanout, "resolve_all_bridge_targets", lambda: [dict(e) for e in voters])
+    monkeypatch.setattr(
+        engine_fanout, "resolve_all_bridge_targets", lambda: [dict(e) for e in voters]
+    )
     engine_fanout.interaction_targets()
     engine_fanout.agree(
         "routing",
-        [("scala-1", "generate"), ("cpp-1", "generate"), ("lsp-1", "generate"),
-         ("rust-1", "rewrite"), ("go-1", "generate")],
+        [
+            ("scala-1", "generate"),
+            ("cpp-1", "generate"),
+            ("lsp-1", "generate"),
+            ("rust-1", "rewrite"),
+            ("go-1", "generate"),
+        ],
         "abort",
     )
     report = engine_fanout.parity_report()
     assert report["counts"]["diverged"] == 1
-    assert set(report["recentDivergences"][-1]["readings"]) == {"scala-1", "cpp-1", "lsp-1", "rust-1", "go-1"}
+    assert set(report["recentDivergences"][-1]["readings"]) == {
+        "scala-1",
+        "cpp-1",
+        "lsp-1",
+        "rust-1",
+        "go-1",
+    }
     assert report["followers"]["instances"] == []
 
 
