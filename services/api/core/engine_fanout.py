@@ -20,11 +20,14 @@ The rule this module implements:
   divergence.
 * **A follower is written to and never votes** (RealityEngine_CI#963,
   QUORUM_CONTRACT.md section 1). An instance the registry marks
-  ``role: follower`` (Rust, Go) gets the same values as every engine, so it
+  ``role: follower`` gets the same values as every engine, so it
   holds localAI's slice as the voters do, but ``agree()`` reduces over the
   voters alone. A follower reading that differs from theirs is recorded under
   ``followers`` in ``parity_report()``, never as an engine divergence, and the
   interaction never proceeds on a follower's reading while a voter answered.
+  No engine is a follower today: Rust and Go, the followers this was written
+  for, vote since 2026-12-09 and register without a role (RealityEngine_CI#839),
+  so a Rust or Go reading that differs is an engine divergence like any other.
 * **Engines in parity must answer alike.** Each engine's reading of the result
   (a routing decision, a health state, a session context) is compared with
   ``agree()``. Equal readings are the parity case. Unequal readings are recorded
