@@ -160,4 +160,4 @@ jobs:
       # uploads to core/document_loaders (no langchain-community).
       - name: Agent graph tools node, default RAG corpus, upload loaders
         working-directory: services/api
-        run: pytest tests/test_agent_graph_tools_node.py tests/test_rag_seed.py tests/test_rag_ingest_markdown.py tests/test_document_loaders.py -v -rs
+        run: pytest tests/test_agent_graph_tools_node.py tests/test_rag_seed.py tests/test_rag_ingest_markdown.py tests/test_document_loaders.py tests/test_rag_graph_bounds.py -v -rs

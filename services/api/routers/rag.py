@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from core import llm_drift, rag_documents
 from core.document_loaders import LOADERS
+from core.graph_run import run_graph
 from core.vector_store import get_health_vector_store, get_qdrant_client, get_vector_store
 from graphs.rag_graph import get_rag_graph
 
@@ -175,7 +176,8 @@ async def status():
 @router.post("/query", response_model=QueryResponse)
 async def query(req: QueryRequest):
     graph = get_rag_graph()
-    result = graph.invoke({"question": req.question, "documents": [], "rewrite_count": 0})
+    # Off the event loop, under the configured recursion limit (core/graph_run, #173).
+    result = await run_graph(graph, {"question": req.question, "documents": [], "rewrite_count": 0})
 
     sources = list({d.metadata.get("source", "unknown") for d in result.get("documents", [])})
     answer = result.get("generation", "No answer generated.")

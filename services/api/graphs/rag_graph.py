@@ -17,8 +17,7 @@ Edges:
 
 from __future__ import annotations
 
-import operator
-from typing import Annotated, Literal, TypedDict
+from typing import Literal, TypedDict
 
 from langchain_core.documents import Document
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -34,7 +33,11 @@ from core.vector_store import get_vector_store
 
 class RAGState(TypedDict):
     question: str
-    documents: Annotated[list[Document], operator.add]
+    # Replaced, never accumulated (localAIStack#173): with operator.add every
+    # grade appended its kept subset of all that came before and every retrieve
+    # appended again, so the list doubled per cycle, and rewrite_query's "clear"
+    # added nothing. Each node writes the whole list.
+    documents: list[Document]
     generation: str
     rewrite_count: int
     re_routing: str  # "generate" | "rewrite" | "abort" — set by the RE machine each grading step
@@ -162,6 +165,12 @@ def route_after_grading(state: RAGState) -> Literal["generate", "rewrite_query"]
     """
     routing = state.get("re_routing", "rewrite")
     if routing in ("generate", "abort"):
+        return "generate"
+    # The RE machine aborts at rag_max_rewrites (push_grading_signal normalises
+    # rewrite_count by the same 2). Without an engine to say so (the bridge falls
+    # back to "rewrite") the graph would loop to the recursion limit, so the
+    # same bound ends it here (localAIStack#173).
+    if state.get("rewrite_count", 0) >= get_settings().rag_max_rewrites:
         return "generate"
     return "rewrite_query"
 

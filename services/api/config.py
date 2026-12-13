@@ -33,6 +33,9 @@ class Settings(BaseSettings):
 
     # LangGraph
     graph_recursion_limit: int = 25
+    # The rewrites after which the RAG graph generates anyway when no engine
+    # routes it; the RE machine's own maximum (core/reality_bridge.py).
+    rag_max_rewrites: int = 2
 
     # Reality Engine stack URLs (PE = Perception Engine, RE = Reality Engine)
     # Docker: set to http://host.docker.internal:<port>
