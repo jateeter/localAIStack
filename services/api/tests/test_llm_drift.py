@@ -136,7 +136,7 @@ def test_rag_query_route_records_drift_without_changing_the_answer(monkeypatch):
     answers = iter(["Well.", "Restlessly."])
 
     class _Graph:
-        def invoke(self, state):
+        def invoke(self, state, config=None):
             return {"generation": next(answers), "documents": [], "rewrite_count": 0}
 
     monkeypatch.setattr(rag, "get_rag_graph", lambda: _Graph())

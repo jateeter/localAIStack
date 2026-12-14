@@ -3,6 +3,7 @@ from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_ollama import ChatOllama
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from config import get_settings
 from core import lane_tls, llm_drift
@@ -101,7 +102,7 @@ async def chat(
 
         return StreamingResponse(_stream(), media_type="text/plain")
 
-    response = llm.invoke(lc_messages)
+    response = await run_in_threadpool(llm.invoke, lc_messages)  # off the event loop (#173)
     # Engine-initiated chats each get their own generation; record the drift
     # between engines asking the same thing (core/llm_drift). A streamed reply is
     # not observed: it reaches the engine before it is complete.

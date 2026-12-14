@@ -41,7 +41,7 @@ def test_tool_calls_are_joined_to_their_results_in_order():
 
 def test_agent_route_reports_the_calls(monkeypatch):
     class _Graph:
-        def invoke(self, state):
+        def invoke(self, state, config=None):
             return {"messages": _turn()}
 
     monkeypatch.setattr(graph, "get_agent_graph", lambda: _Graph())

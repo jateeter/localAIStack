@@ -11,6 +11,7 @@ from fastapi import APIRouter
 from langchain_core.messages import HumanMessage
 from pydantic import BaseModel
 
+from core.graph_run import run_graph
 from graphs.agent_graph import get_agent_graph
 from graphs.rag_graph import get_rag_graph
 
@@ -34,8 +35,9 @@ class RAGResponse(BaseModel):
 @router.post("/rag", response_model=RAGResponse)
 async def run_rag_graph(req: RAGRequest):
     graph = get_rag_graph()
-    result = graph.invoke(
-        {"question": req.question, "documents": [], "rewrite_count": 0, "re_routing": "rewrite"}
+    result = await run_graph(
+        graph,
+        {"question": req.question, "documents": [], "rewrite_count": 0, "re_routing": "rewrite"},
     )
     sources = list({d.metadata.get("source", "unknown") for d in result.get("documents", [])})
     return RAGResponse(
@@ -105,7 +107,7 @@ async def run_agent_graph(req: AgentRequest):
         "messages": lc_messages,
         "system_prompt": req.system_prompt or "",
     }
-    result = graph.invoke(state)
+    result = await run_graph(graph, state)
 
     last_ai = next(
         (
