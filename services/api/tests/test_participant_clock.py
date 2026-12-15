@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 
 import httpx
 import pytest
@@ -13,6 +14,10 @@ from core import engine_fanout, participant_clock
 from core.participant_clock import ClockError, ParticipantClock, parse_header
 
 UUID = "01a2151c-7a87-7c06-9491-54dc94e61ad7"
+# The child processes import `core` from services/api, whatever directory
+# pytest was started from (the deploy-validate gate runs it from the repo
+# root; RealityEngine_Machines#263).
+API_DIR = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
@@ -64,13 +69,13 @@ def test_relaunch_resumes_past_every_issued_tick(tmp_path):
     import sys
 
     script = (
-        "import sys; from pathlib import Path; sys.path.insert(0, '.');"
+        "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]);"
         "from core.participant_clock import ParticipantClock;"
-        f"c = ParticipantClock('{UUID}', Path(sys.argv[1])); c.receive(int(sys.argv[2])); print(c.lamport)"
+        f"c = ParticipantClock('{UUID}', Path(sys.argv[2])); c.receive(int(sys.argv[3])); print(c.lamport)"
     )
     first = int(
         subprocess.run(
-            [sys.executable, "-c", script, str(tmp_path), "777"],
+            [sys.executable, "-c", script, str(API_DIR), str(tmp_path), "777"],
             capture_output=True,
             text=True,
             check=True,
@@ -78,7 +83,7 @@ def test_relaunch_resumes_past_every_issued_tick(tmp_path):
     )
     second = int(
         subprocess.run(
-            [sys.executable, "-c", script, str(tmp_path), "0"],
+            [sys.executable, "-c", script, str(API_DIR), str(tmp_path), "0"],
             capture_output=True,
             text=True,
             check=True,
@@ -95,9 +100,10 @@ def test_second_live_holder_is_refused(tmp_path):
         [
             sys.executable,
             "-c",
-            "import sys, time; from pathlib import Path; sys.path.insert(0, '.');"
+            "import sys, time; from pathlib import Path; sys.path.insert(0, sys.argv[1]);"
             "from core.participant_clock import ParticipantClock;"
-            f"c = ParticipantClock('{UUID}', Path(sys.argv[1])); print('held', flush=True); time.sleep(30)",
+            f"c = ParticipantClock('{UUID}', Path(sys.argv[2])); print('held', flush=True); time.sleep(30)",
+            str(API_DIR),
             str(tmp_path),
         ],
         stdout=subprocess.PIPE,
