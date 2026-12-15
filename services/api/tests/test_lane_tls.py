@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import os
 import shutil
 import socket
 import ssl
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -308,3 +310,126 @@ def test_front_stops_on_sigterm_with_a_keepalive_client_open(lane_on, tmp_path):
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+# --- The signature list on the wire (RealityEngine_CI#1059) -------------------
+# OpenSSL 3's s_client prints the CertificateRequest's list and s_server -www
+# echoes the ClientHello's; LibreSSL prints neither, so these need OpenSSL 3.
+_OPENSSL3 = next(
+    (
+        p
+        for p in (
+            os.environ.get("RE_OPENSSL"),
+            "/opt/homebrew/opt/openssl@3/bin/openssl",
+            "/usr/local/opt/openssl@3/bin/openssl",
+            "/usr/bin/openssl",
+        )
+        if p
+        and os.access(p, os.X_OK)
+        and subprocess.run([p, "version"], capture_output=True, text=True).stdout.startswith(
+            "OpenSSL 3"
+        )
+    ),
+    None,
+)
+_LEGACY = {
+    "ECDSA+SHA256": "ecdsa_secp256r1_sha256",
+    "ECDSA+SHA384": "ecdsa_secp384r1_sha384",
+    "ECDSA+SHA512": "ecdsa_secp521r1_sha512",
+    "RSA-PSS+SHA256": "rsa_pss_rsae_sha256",
+    "RSA-PSS+SHA384": "rsa_pss_rsae_sha384",
+    "RSA-PSS+SHA512": "rsa_pss_rsae_sha512",
+    "RSA+SHA256": "rsa_pkcs1_sha256",
+    "RSA+SHA384": "rsa_pkcs1_sha384",
+    "RSA+SHA512": "rsa_pkcs1_sha512",
+    "Ed25519": "ed25519",
+}
+_needs_openssl3 = pytest.mark.skipif(
+    _OPENSSL3 is None, reason="needs the OpenSSL 3 CLI (RE_OPENSSL)"
+)
+
+
+def _schemes(text: str, label: str) -> list[str] | None:
+    for line in text.splitlines():
+        if line.startswith(label):
+            return [_LEGACY.get(n, n) for n in line[len(label) :].strip().split(":")]
+    return None
+
+
+def _profile_schemes() -> list[str]:
+    return [_LEGACY.get(n, n) for n in lane_tls.PROFILE_SIGALGS.split(":")]
+
+
+@_needs_openssl3
+def test_listener_requests_the_profile_signature_list(lane_on):
+    port, _, t = _tls_server(lane_tls.server_context())
+    out = subprocess.run(
+        [
+            _OPENSSL3,
+            "s_client",
+            "-tls1_3",
+            "-connect",
+            f"127.0.0.1:{port}",
+            "-servername",
+            "localhost",
+            "-CAfile",
+            str(lane_on["ca"]),
+            "-cert",
+            str(lane_on["peer_cert"]),
+            "-key",
+            str(lane_on["peer_key"]),
+        ],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    t.join(5)
+    assert _schemes(out.stdout, "Requested Signature Algorithms:") == _profile_schemes()
+
+
+@_needs_openssl3
+def test_client_offers_the_profile_signature_list(lane_on):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    server = subprocess.Popen(
+        [
+            _OPENSSL3,
+            "s_server",
+            "-tls1_3",
+            "-accept",
+            f"127.0.0.1:{port}",
+            "-cert",
+            str(lane_on["peer_cert"]),
+            "-key",
+            str(lane_on["peer_key"]),
+            "-CAfile",
+            str(lane_on["ca"]),
+            "-Verify",
+            "1",
+            "-www",
+        ],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        page = b""
+        for _ in range(50):
+            try:
+                raw = socket.create_connection(("127.0.0.1", port), timeout=5)
+            except OSError:
+                time.sleep(0.1)
+                continue
+            with lane_tls.client_context().wrap_socket(raw, server_hostname="localhost") as s:
+                s.sendall(b"GET / HTTP/1.0\r\n\r\n")
+                while chunk := s.recv(65536):
+                    page += chunk
+            break
+        assert (
+            _schemes(page.decode(errors="replace"), "Signature Algorithms:") == _profile_schemes()
+        )
+    finally:
+        server.kill()
+        server.wait()
