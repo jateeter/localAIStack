@@ -65,6 +65,13 @@ def material() -> dict[str, str | None]:
     }
 
 
+# The TLS 1.3 signature schemes this endpoint offers and accepts, in order: the
+# localAssetStorageStack lifecycle library's transport-profile/signature-algorithms
+# entry (owner, 2026-12-14: no endpoint offers its TLS library's default).
+# RealityEngine_CI scripts/check-transport-signatures.py holds it to the entry.
+PROFILE_SIGALGS = "ECDSA+SHA256:ECDSA+SHA384:ECDSA+SHA512:ed25519:rsa_pss_rsae_sha256:rsa_pss_rsae_sha384:rsa_pss_rsae_sha512:RSA+SHA256:RSA+SHA384:RSA+SHA512"
+
+
 def groups_for(openssl_version: tuple[int, ...]) -> tuple[str, ...]:
     """The profile's groups this OpenSSL can offer: the PQ hybrid needs 3.5+."""
     if tuple(openssl_version[:2]) >= (3, 5):
@@ -78,14 +85,20 @@ def _apply_profile(ctx: ssl.SSLContext) -> ssl.SSLContext:
     # Python 3.15 exposes TLS 1.3 suites and groups. Without them the context
     # would accept OpenSSL's defaults (AES-128 among them), which the profile
     # does not allow, so their absence is an error, not a silent fallback.
-    if not (hasattr(ctx, "set_ciphersuites") and hasattr(ctx, "set_groups")):
+    if not all(
+        hasattr(ctx, a)
+        for a in ("set_ciphersuites", "set_groups", "set_server_sigalgs", "set_client_sigalgs")
+    ):
         raise LaneTlsError(
-            "this Python cannot set TLS 1.3 cipher suites and groups "
-            "(SSLContext.set_ciphersuites / set_groups need Python 3.15+)"
+            "this Python cannot set TLS 1.3 cipher suites, groups and signature schemes "
+            "(SSLContext.set_ciphersuites / set_groups / set_*_sigalgs need Python 3.15+)"
         )
     # The ignores: the type stubs predate these 3.15 methods.
     ctx.set_ciphersuites(":".join(CIPHER_SUITES))  # pyright: ignore[reportAttributeAccessIssue]
     ctx.set_groups(":".join(groups_for(ssl.OPENSSL_VERSION_INFO)))  # pyright: ignore[reportAttributeAccessIssue]
+    # Both directions: the schemes for the handshake signature and for a client certificate.
+    ctx.set_server_sigalgs(PROFILE_SIGALGS)  # pyright: ignore[reportAttributeAccessIssue]
+    ctx.set_client_sigalgs(PROFILE_SIGALGS)  # pyright: ignore[reportAttributeAccessIssue]
     return ctx
 
 
