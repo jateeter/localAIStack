@@ -251,7 +251,7 @@ turns it on with `RE_TLS=on`; nothing changes while it is off.
 | --- | --- |
 | engines → API, API → engines and the instance registry | TLS 1.3 + mTLS, the lane CA only (`core/lane_tls.py`; `RE_SSL_VERIFY` is ignored) |
 | API → Redis | `rediss://`, Redis restricted to TLS 1.3 and the profile's suites, client certificate required |
-| API → Qdrant | Qdrant's own TLS with client-certificate verification. Qdrant cannot be restricted (it also accepts TLS 1.2 and AES-128, no PQ group): an accepted deficiency, compensated by a client that offers only the profile and loopback-only host ports |
+| API → Qdrant | `qdrant-front` (nginx, `config/qdrant-front.conf`): TLS 1.3 with mTLS at the full profile, signature list included, on Qdrant's ports 6333 and 6334. Qdrant (rustls) cannot be restricted, so it listens on its container's loopback only (6343, 6344), with its own TLS and client-certificate verification; the front-to-Qdrant hop inside the container is the accepted deficiency (RealityEngine_CI#1062) |
 | API, engines, OpenClaw → Ollama | Ollama's TLS front, `scripts/ollama_tls_front.py` (TLS 1.3 + mTLS, PQ group where OpenSSL has it); the front reaches Ollama on 127.0.0.1, the accepted `ollama-front-to-ollama` deficiency |
 
 The overlay `docker-compose.tls.yml` carries it, with the certificates the lane

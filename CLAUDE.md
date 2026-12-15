@@ -149,8 +149,11 @@ make model-pull ID=<model-id>  # pull a registered model
   opens (engines, instance registry, Qdrant, Redis, Ollama's TLS front) is TLS 1.3
   presenting its certificate. All of it goes through `core/lane_tls.py`; add no
   client that bypasses it. `docker-compose.tls.yml` is the overlay and
-  `scripts/ollama_tls_front.py` the front. Qdrant's laxity (TLS 1.2, AES-128 also
-  accepted) is an accepted deficiency (owner, 2026-11-08). README "Lane TLS".
+  `scripts/ollama_tls_front.py` the front. Qdrant (rustls) cannot be restricted, so
+  on the lane it listens on its container's loopback only and `qdrant-front`
+  (nginx, `config/qdrant-front.conf`) serves its ports at the profile, signature
+  list included; Redis takes the list from `config/openssl-profile.cnf` through
+  `OPENSSL_CONF` (RealityEngine_CI#1062). README "Lane TLS".
 - **One interaction, one engine.** `X-RE-Instance: <instance registry id>`
   names the initiating engine; `core/bridge_binding.py` pins it for the whole
   request, so the sensor write, the push, and the perceptual space the response
