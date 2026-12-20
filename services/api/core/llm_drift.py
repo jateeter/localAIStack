@@ -31,6 +31,8 @@ reference; cross-engine ordering is to come from engine Lamport ticks.
 
 from __future__ import annotations
 
+import contextlib
+import datetime
 import hashlib
 import json
 import os
@@ -61,8 +63,61 @@ def _window_s() -> float:
         return 120.0
 
 
+def _max_bytes() -> int:
+    """Maximum size of llm-drift.jsonl before rotating to a timestamped archive (0 disables)."""
+    try:
+        return max(0, int(os.getenv("LOCALAI_DRIFT_MAX_BYTES", str(10 * 1024 * 1024))))
+    except ValueError:
+        return 10 * 1024 * 1024
+
+
+def _max_archives() -> int:
+    """Maximum rotated llm-drift-*.jsonl archives retained (0 keeps all archives)."""
+    try:
+        return max(0, int(os.getenv("LOCALAI_DRIFT_MAX_ARCHIVES", "50")))
+    except ValueError:
+        return 50
+
+
 def _path() -> pathlib.Path:
     return pathlib.Path(os.getenv("LOCALAI_STATE_DIR", "/app/state")) / _FILE_NAME
+
+
+def _archive_paths(path: pathlib.Path) -> list[pathlib.Path]:
+    """Chronologically ordered rotated drift archives beside ``path``."""
+    if not path.parent.is_dir():
+        return []
+    return sorted(p for p in path.parent.glob("llm-drift-*.jsonl") if p.is_file())
+
+
+def _rotate_if_needed(path: pathlib.Path, incoming_bytes: int) -> None:
+    """Rotate ``llm-drift.jsonl`` once appending would exceed LOCALAI_DRIFT_MAX_BYTES.
+
+    Rotates to a timestamped JSONL archive rather than truncating so every
+    recorded comparison stays readable as training data (RealityEngine_CI#563).
+    """
+    cap = _max_bytes()
+    if cap <= 0 or not path.exists():
+        return
+    try:
+        current_size = path.stat().st_size
+    except OSError:
+        return
+    if current_size <= 0 or current_size + incoming_bytes <= cap:
+        return
+    stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
+    target = path.parent / f"llm-drift-{stamp}.jsonl"
+    seq = 1
+    while target.exists():
+        target = path.parent / f"llm-drift-{stamp}-{seq:02d}.jsonl"
+        seq += 1
+    path.replace(target)
+    keep = _max_archives()
+    if keep > 0:
+        archives = _archive_paths(path)
+        for stale in archives[:-keep]:
+            with contextlib.suppress(OSError):
+                stale.unlink()
 
 
 def request_key(label: str, request: Any) -> str:
@@ -76,12 +131,14 @@ def _append(record: dict) -> None:
 
     metrics.inc("localai_llm_drift_records_total", {"event": str(record.get("event", "unknown"))})
     line = json.dumps(record, sort_keys=True, default=str)
+    payload = line + "\n"
     _recent.append(record)
     path = _path()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
+        _rotate_if_needed(path, len(payload.encode("utf-8")))
         with path.open("a", encoding="utf-8") as fh:
-            fh.write(line + "\n")
+            fh.write(payload)
             fh.flush()
             os.fsync(fh.fileno())
     except OSError as exc:
@@ -169,17 +226,24 @@ def report() -> dict[str, Any]:
 
 
 def records(limit: int = 100, label: str | None = None) -> list[dict]:
-    """The newest durable records, oldest first; read back from disk when present."""
+    """The newest durable records, oldest first; read back from disk (archives + active) when present."""
     path = _path()
+    files = _archive_paths(path)
+    if path.is_file():
+        files.append(path)
     rows: list[dict] = []
-    try:
-        with path.open(encoding="utf-8") as fh:
-            for line in fh:
-                try:
-                    rows.append(json.loads(line))
-                except json.JSONDecodeError:
-                    continue
-    except OSError:
+    if files:
+        for file_path in files:
+            try:
+                with file_path.open(encoding="utf-8") as fh:
+                    for line in fh:
+                        try:
+                            rows.append(json.loads(line))
+                        except json.JSONDecodeError:
+                            continue
+            except OSError:
+                continue
+    else:
         with _lock:
             rows = list(_recent)
     if label:
