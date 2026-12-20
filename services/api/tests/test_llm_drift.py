@@ -171,3 +171,25 @@ def test_drift_route_returns_records_and_summary():
     assert body["count"] == 1
     assert body["summary"]["chat"]["comparisons"] == 1
     assert body["records"][0]["readings"]["lsp-1"]["content"] == "b"
+
+
+def test_rotation_preserves_readable_archives_and_caps_count(state_dir, monkeypatch):
+    monkeypatch.setenv("LOCALAI_DRIFT_MAX_BYTES", "250")
+    monkeypatch.setenv("LOCALAI_DRIFT_MAX_ARCHIVES", "2")
+    for idx in range(5):
+        q = {"question": f"q-{idx}", "pad": "x" * 60}
+        llm_drift.observe("chat", q, {"content": f"a-{idx}"}, instance="cpp-1")
+        llm_drift.observe("chat", q, {"content": f"b-{idx}"}, instance="lsp-1")
+
+    archives = sorted(state_dir.glob("llm-drift-*.jsonl"))
+    assert len(archives) == 2  # capped at LOCALAI_DRIFT_MAX_ARCHIVES
+    # Every rotated archive and the active file contain valid JSONL training records.
+    for p in [*archives, state_dir / "llm-drift.jsonl"]:
+        lines = [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines()]
+        assert lines and all(row["event"] == "compared" for row in lines)
+
+    # records() reads seamlessly across rotated archives + active file, oldest first.
+    llm_drift.reset()
+    read_back = llm_drift.records(limit=10)
+    assert len(read_back) >= 3
+    assert [r["request"]["question"] for r in read_back][-1] == "q-4"
