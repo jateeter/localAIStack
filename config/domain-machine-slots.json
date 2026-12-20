@@ -14,6 +14,8 @@
     "health-services": 7,
     "legal-services": 8,
     "life-balance": 9,
-    "transportation": 10
+    "transportation": 10,
+    "ai-governance-regime": 11,
+    "threat-dynamics": 12
   }
 }

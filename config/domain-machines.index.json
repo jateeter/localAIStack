@@ -24,6 +24,21 @@
       "sensorId": "localai_agriculture_rollup"
     },
     {
+      "domain": "ai-governance-regime",
+      "name": "localai/ai_governance_regime_baseline",
+      "file": "data/machines/generated/ai_governance_regime_baseline.json",
+      "slot": 11,
+      "input": {
+        "offset": 7720,
+        "length": 4
+      },
+      "output": {
+        "offset": 7724,
+        "length": 4
+      },
+      "sensorId": "localai_ai_governance_regime_rollup"
+    },
+    {
       "domain": "ai-services",
       "name": "localai/ai_services_baseline",
       "file": "data/machines/generated/ai_services_baseline.json",
@@ -157,6 +172,21 @@
         "length": 4
       },
       "sensorId": "localai_life_balance_rollup"
+    },
+    {
+      "domain": "threat-dynamics",
+      "name": "localai/threat_dynamics_baseline",
+      "file": "data/machines/generated/threat_dynamics_baseline.json",
+      "slot": 12,
+      "input": {
+        "offset": 7728,
+        "length": 4
+      },
+      "output": {
+        "offset": 7732,
+        "length": 4
+      },
+      "sensorId": "localai_threat_dynamics_rollup"
     },
     {
       "domain": "transportation",
