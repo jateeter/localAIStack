@@ -9,13 +9,13 @@ are the contract that replaces the corpus gates they will never be under.
 
 ## What they are
 
-Twenty-one `localai/*` machines load into the Reality Engine alongside the corpus:
+Twenty-three `localai/*` machines load into the Reality Engine alongside the corpus:
 
 | | count | where they live |
 |---|---|---|
 | static definitions | 8 | `data/machines/*.json` |
-| domain baselines, generated | 11 | `data/machines/generated/*.json`, from `domains/domain-manifest.json` |
-| topology machines | 2 | synthesized at runtime by `core.topology_builder.build_machine_json` |
+| domain baselines, generated | 13 | `data/machines/generated/*.json`, from `domains/domain-manifest.json` |
+| topology machines | 2 | synthesized at runtime by `core.topology_builder.build_machine_json`, inventoried in `config/topology-machines.index.json` |
 
 ```
 agent_activity_classifier   ai_load_bridge            medication_adherence
@@ -33,13 +33,14 @@ first value, so declaring them changes nothing an engine perceives until there i
 and the generator names them so "covered by hand" cannot be confused with "forgotten".
 
 ```
-agriculture  ai-services  built-space  community-services  data-center  digital-logic
-energy  health-services  legal-services  life-balance  transportation
+agriculture  ai-governance-regime  ai-services  built-space  community-services
+data-center  digital-logic  energy  health-services  legal-services  life-balance
+threat-dynamics  transportation
 ```
 
-`config/domain-machines.index.json` is the generated inventory of them (name, domain, slot, regions,
-sensor), and the reality bridge reads it rather than listing domains itself. The two topology machines
-have no file; listing them in the inventory is tracked in #139.
+`config/domain-machines.index.json` is the generated inventory of domain baselines (name, domain, slot, regions, sensor), and the reality bridge reads it rather than listing domains itself. `config/topology-machines.index.json` is the generated inventory of the two runtime-synthesized topology machines (`localai/rag_topology` and `localai/agent_topology`: name, source graph, node order, input/output regions, and per-node sensors), regenerated and checked by `scripts/generate_topology_machines.py --check` (#139).
+
+**No OpenClaw agent by rule:** `localai/*` machines encode stack-internal telemetry, context carry, and domain roll-ups and carry no OpenClaw agent by rule.
 
 They are real participants in the reality vector with real perceptual mappings — not fixtures. A
 14-machine boot corpus was once observed loading as 24 machines, the extra ten being these.
@@ -88,7 +89,8 @@ write any cell a corpus machine also writes?*
 | | cells |
 |---|---|
 | hand-written localAI machines occupy | `[7440:7594]` |
-| generated domain baselines occupy | `[7632:7720]` (slots 0-10 of 40) |
+| topology machines occupy (rag + agent) | `[7464:7476]` and `[7492:7500]` |
+| generated domain baselines occupy | `[7632:7736]` (slots 0–12 of 40) |
 | health band slots (PE sensors, no machine) | `[7600:7632]` |
 | reserved band (`LOCALAI_BAND`) | `[7440:7952]` |
 | bridge lane, outside the band | `ai_load_bridge` output `[272:280]` |
@@ -134,7 +136,7 @@ overlap the health slot table (`data/health/health_bands.json`). It never writes
 are never edited by hand.
 
 Regions: each domain takes 8 cells (4 in, 4 out) from the free tail of the reserved band, starting at
-**7632** (above the health slots `[7600:7632]`): 11 domains occupy `[7632:7720]` and the band holds 40.
+**7632** (above the health slots `[7600:7632]`): 13 domains occupy `[7632:7736]` and the band holds 40.
 `config/domain-machine-slots.json` fixes a domain's slot the first time it is generated and never
 reassigns it, so adding a domain appends and no existing region moves. Past 40 domains the generator
 refuses; widening the band is a contract change.

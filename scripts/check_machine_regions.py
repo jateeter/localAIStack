@@ -62,6 +62,7 @@ import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 MACHINE_DIR = REPO / "data" / "machines"
+TOPOLOGY_INDEX = REPO / "config" / "topology-machines.index.json"
 
 # The band this repo claims for its integration machines. Not a reservation the
 # corpus registry grants — see the module docstring — but the declared intent
@@ -204,7 +205,7 @@ def collect_corpus_machine_regions(corpus_root: pathlib.Path) -> tuple[list[Span
 
 
 def collect_localai_regions() -> tuple[list[Span], list[Span]]:
-    """The (inputs, outputs) declared by this repo's machine definitions."""
+    """The (inputs, outputs) declared by this repo's static, generated, and topology machines."""
     inputs: list[Span] = []
     outputs: list[Span] = []
     # Recursive: the generated domain machines live under data/machines/generated/
@@ -217,6 +218,22 @@ def collect_localai_regions() -> tuple[list[Span], list[Span]]:
             if not region:
                 continue
             bucket.append(Span(f"{path.name}:{key}", region["offset"], region["length"]))
+
+    # Runtime-synthesized topology machines (localAIStack#139), inventoried by
+    # scripts/generate_topology_machines.py so region reconciliation covers them
+    # alongside static and generated definitions.
+    if not TOPOLOGY_INDEX.is_file():
+        raise FileNotFoundError(
+            f"missing {TOPOLOGY_INDEX} — run scripts/generate_topology_machines.py"
+        )
+    topo_doc = json.loads(TOPOLOGY_INDEX.read_text(encoding="utf-8"))
+    for entry in topo_doc.get("topology", []):
+        name = entry["name"]
+        for key, bucket in (("input", inputs), ("output", outputs)):
+            region = entry.get(key)
+            if not region:
+                continue
+            bucket.append(Span(f"{name}:{key}", region["offset"], region["length"]))
     return inputs, outputs
 
 

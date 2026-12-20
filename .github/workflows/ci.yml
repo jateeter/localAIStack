@@ -147,6 +147,9 @@ jobs:
       - name: Install test dependencies
         run: pip install -r services/api/requirements.txt -r services/api/requirements-dev.txt
 
+      - name: Topology machine inventory matches live LangGraph graphs (#139)
+        run: ./scripts/generate_topology_machines.py --check
+
       - name: Schema-check the static and synthesized machines
         working-directory: services/api
         env:
