@@ -325,3 +325,18 @@ tail -f /tmp/ollama.log
 - **GraphQL trigger receiver** (`services/api/routers/graphql_endpoint.py`)
   exposes `POST /graphql` for machine → AI upstream pushes.  Events are retained
   in a 128-entry ring buffer; verify with `curl http://localhost:4000/graphql/events`.
+- **Scoped domain evidence & IFRS corpus API (`/rag/evidence/*`)**:
+  Open WebUI knowledge uploads are **separate** from localAIStack's RAG API and
+  do not populate Qdrant evidence collections. Explicit, manifest-driven domain
+  ingestion (`POST /rag/evidence/reconcile`), observational passage retrieval
+  with zero PE/RE signal writes (`POST /rag/evidence/retrieve`), request-local
+  cited generation (`POST /rag/evidence/query`), immutable interaction receipts
+  (`GET /rag/evidence/receipts/{interaction_id}`), and versioned entity document
+  projections (`POST /rag/evidence/entity/reconcile`, `POST /rag/evidence/entity/retrieve`)
+  are opt-in authenticated endpoints (`IFRS_EVIDENCE_TOKEN`,
+  `IFRS_EVIDENCE_STATE_DIR`, `IFRS_EVIDENCE_BUNDLE`,
+  `IFRS_ENTITY_CONNECTOR_CONFIG`) backed by isolated logical collections
+  (`ifrs_smes_2025_standard`, `ifrs_accounting_review`,
+  `ifrs_document_workflows`) that never modify health or user-ingested
+  collections. See `docs/IFRS_EVIDENCE.md` for manifest schemas, authority
+  boundaries, and operator runbooks.
