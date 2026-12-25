@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
+import ssl
+import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from core import lane_tls
 from core.acs_mcp_wrapper import (
     WRAPPED_MCP_METHODS,
     AcsMcpPolicy,
@@ -176,8 +181,65 @@ def test_guardian_error_fails_closed() -> None:
     assert called == []
 
 
-def test_http_guardian_verifies_signatures_and_uses_unique_request_ids() -> None:
+def _make_ephemeral_pki(d: Path) -> tuple[Path, Path, Path]:
+    def ossl(*args: str) -> None:
+        subprocess.run(["openssl", *args], cwd=d, check=True, capture_output=True)
+
+    ossl("ecparam", "-name", "secp384r1", "-genkey", "-noout", "-out", "ca.key")
+    ossl(
+        "req",
+        "-x509",
+        "-new",
+        "-key",
+        "ca.key",
+        "-sha384",
+        "-days",
+        "2",
+        "-subj",
+        "/CN=test-acs-ca",
+        "-addext",
+        "basicConstraints=critical,CA:TRUE",
+        "-addext",
+        "keyUsage=critical,keyCertSign,cRLSign",
+        "-out",
+        "ca.crt",
+    )
+    ossl("ecparam", "-name", "secp384r1", "-genkey", "-noout", "-out", "svc.key")
+    ossl("req", "-new", "-key", "svc.key", "-subj", "/CN=localhost", "-out", "svc.csr")
+    (d / "svc.ext").write_text(
+        "basicConstraints=critical,CA:FALSE\n"
+        "keyUsage=critical,digitalSignature\n"
+        "extendedKeyUsage=serverAuth,clientAuth\n"
+        "subjectAltName=DNS:localhost,IP:127.0.0.1\n"
+    )
+    ossl(
+        "x509",
+        "-req",
+        "-in",
+        "svc.csr",
+        "-CA",
+        "ca.crt",
+        "-CAkey",
+        "ca.key",
+        "-CAcreateserial",
+        "-sha384",
+        "-days",
+        "2",
+        "-extfile",
+        "svc.ext",
+        "-out",
+        "svc.crt",
+    )
+    return d / "ca.crt", d / "svc.crt", d / "svc.key"
+
+
+def test_http_guardian_verifies_signatures_and_uses_unique_request_ids(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     pytest.importorskip("httpx")
+    if shutil.which("openssl") is None:
+        pytest.skip("needs the openssl CLI")
+    ca_crt, svc_crt, svc_key = _make_ephemeral_pki(tmp_path)
     master_key = bytes([0x4A] * 32)
     seen_req_ids: list[str] = []
     tamper_next = {"flag": False}
@@ -221,12 +283,25 @@ def test_http_guardian_verifies_signatures_and_uses_unique_request_ids() -> None
             self.wfile.write(raw)
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
+    if hasattr(ssl.SSLContext, "set_ciphersuites"):
+        monkeypatch.setenv("RE_TLS_CERT", str(svc_crt))
+        monkeypatch.setenv("RE_TLS_KEY", str(svc_key))
+        monkeypatch.setenv("RE_TLS_CA", str(ca_crt))
+        monkeypatch.delenv("RE_TLS_CRL", raising=False)
+        lane_tls.client_context.cache_clear()
+        srv_ctx = lane_tls.server_context()
+    else:
+        monkeypatch.delenv("RE_TLS_CERT", raising=False)
+        monkeypatch.setenv("SSL_CERT_FILE", str(ca_crt))
+        srv_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        srv_ctx.load_cert_chain(str(svc_crt), str(svc_key))
+    server.socket = srv_ctx.wrap_socket(server.socket, server_side=True)
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
         wrapper = AcsMcpWrapper(
-            acs_url=f"http://127.0.0.1:{port}/api/acs",
+            acs_url=f"https://127.0.0.1:{port}/api/acs",
             acs_master_key=master_key,
         )
 
@@ -255,6 +330,7 @@ def test_http_guardian_verifies_signatures_and_uses_unique_request_ids() -> None
     finally:
         server.shutdown()
         server.server_close()
+        lane_tls.client_context.cache_clear()
 
 
 def test_router_rpc_and_audit_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:

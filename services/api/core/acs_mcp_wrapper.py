@@ -360,15 +360,10 @@ class AcsMcpWrapper:
         try:
             import httpx
 
-            session_key = derive_acs_session_key(self.acs_master_key, session_id)
-            verify: Any = True
-            try:
-                from core import lane_tls
+            from core import lane_tls
 
-                if lane_tls.enabled():
-                    verify = lane_tls.client_ssl_context()
-            except Exception:
-                pass
+            session_key = derive_acs_session_key(self.acs_master_key, session_id)
+            verify: Any = lane_tls.httpx_verify()
 
             async with httpx.AsyncClient(timeout=self.timeout_s, verify=verify) as client:
                 session_pair = (session_id, caller)
