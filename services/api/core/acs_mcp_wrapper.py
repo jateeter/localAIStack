@@ -1,23 +1,32 @@
 """ACS Wrapped MCP admission wrapper for localAIStack (localAIStack#197).
 
 Wraps every ``protocols/MCP/*`` surface (not only ``tools/call``) with
-fail-closed policy and optional upstream OWASP ACS Guardian evaluation plus an
-RFC 8785 JCS hash-chained audit ledger.
+fail-closed policy, mandatory upstream OWASP ACS Guardian evaluation (refuses
+to start without ``LOCALAI_ACS_URL`` or an explicit evaluator), RFC 5869
+HKDF-SHA256 + RFC 8785 JCS HMAC-SHA256 Guardian response signature
+verification, per-request unique ``request_id`` generation, and an RFC 8785
+JCS hash-chained audit ledger.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import inspect
 import json
 import math
 import os
+import re
+import time
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 GENESIS_PREV_HASH = "0" * 64
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$", re.IGNORECASE)
 
 WRAPPED_MCP_METHODS: frozenset[str] = frozenset(
     {
@@ -61,6 +70,65 @@ def jcs_dumps(value: Any) -> str:
 
 def sha256_jcs(value: Any) -> str:
     return hashlib.sha256(jcs_dumps(value).encode("utf-8")).hexdigest()
+
+
+def hkdf_sha256(ikm: bytes, salt: bytes, info: bytes, length: int = 32) -> bytes:
+    """RFC 5869 HKDF-SHA256 matching RealityEngine_Manager/src/acs/crypto.ts."""
+    prk = hmac.new(salt, ikm, hashlib.sha256).digest()
+    okm = bytearray()
+    prev = b""
+    counter = 1
+    while len(okm) < length:
+        prev = hmac.new(prk, prev + info + bytes([counter]), hashlib.sha256).digest()
+        okm.extend(prev)
+        counter += 1
+    return bytes(okm[:length])
+
+
+def derive_acs_session_key(master_key: bytes, session_id: str) -> bytes:
+    return hkdf_sha256(master_key, b"\x00" * 32, session_id.encode("utf-8"), 32)
+
+
+def sign_acs_envelope(session_key: bytes, envelope: dict[str, Any]) -> dict[str, Any]:
+    unsigned = {k: v for k, v in envelope.items() if k != "signature" and v is not None}
+    sig = hmac.new(session_key, jcs_dumps(unsigned).encode("utf-8"), hashlib.sha256).hexdigest()
+    return {**unsigned, "signature": sig}
+
+
+def verify_acs_envelope(session_key: bytes, envelope: Any) -> bool:
+    if not isinstance(envelope, dict):
+        return False
+    sig = envelope.get("signature")
+    if not isinstance(sig, str) or not _HEX64_RE.match(sig):
+        return False
+    unsigned = {k: v for k, v in envelope.items() if k != "signature" and v is not None}
+    expected = hmac.new(session_key, jcs_dumps(unsigned).encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig.lower(), expected.lower())
+
+
+def _parse_key_material(raw: str | bytes | None) -> bytes | None:
+    if raw is None:
+        return None
+    if isinstance(raw, bytes):
+        return raw if len(raw) > 0 else None
+    text = raw.strip()
+    if not text:
+        return None
+    if len(text) >= 64 and len(text) % 2 == 0 and all(c in "0123456789abcdefABCDEF" for c in text):
+        return bytes.fromhex(text)
+    return text.encode("utf-8")
+
+
+def _resolve_master_key_from_env() -> bytes | None:
+    for file_var in ("LOCALAI_ACS_MASTER_KEY_FILE", "RE_ACS_MASTER_KEY_FILE"):
+        p = os.environ.get(file_var, "").strip()
+        if p and Path(p).is_file():
+            return _parse_key_material(Path(p).read_text(encoding="utf-8"))
+    for raw_var in ("LOCALAI_ACS_MASTER_KEY", "RE_ACS_MASTER_KEY"):
+        val = os.environ.get(raw_var, "").strip()
+        if val:
+            return _parse_key_material(val)
+    return None
 
 
 @dataclass
@@ -219,14 +287,28 @@ class AcsMcpWrapper:
         guardian_evaluator: GuardianEvaluator | None = None,
         handlers: dict[str, McpHandler] | None = None,
         acs_url: str | None = None,
+        acs_master_key: str | bytes | None = None,
         timeout_s: float = 3.0,
+        require_guardian: bool = True,
     ) -> None:
         self.policy = policy or AcsMcpPolicy()
         self.guardian_evaluator = guardian_evaluator
         self.handlers: dict[str, McpHandler] = dict(handlers or {})
-        self.acs_url = acs_url if acs_url is not None else os.environ.get("LOCALAI_ACS_URL", "")
+        raw_url = acs_url if acs_url is not None else os.environ.get("LOCALAI_ACS_URL", "")
+        self.acs_url = raw_url.strip()
+        self.acs_master_key = (
+            _parse_key_material(acs_master_key)
+            if acs_master_key is not None
+            else _resolve_master_key_from_env()
+        )
         self.timeout_s = timeout_s
         self.audit_chain = AcsMcpAuditChain()
+        self._handshaken_sessions: set[tuple[str, str]] = set()
+
+        if require_guardian and self.guardian_evaluator is None and not self.acs_url:
+            raise RuntimeError(
+                "LOCALAI_ACS_URL is required for ACS Wrapped MCP (fail-closed startup)"
+            )
 
     def register_handler(self, method: str, handler: McpHandler) -> None:
         self.handlers[method] = handler
@@ -259,49 +341,106 @@ class AcsMcpWrapper:
                 return ("deny", rc, rsn)
             return ("allow", str(res.get("reason_code", "allow")), str(res.get("reason", "allow")))
 
-        if self.acs_url:
-            try:
-                import httpx
+        if not self.acs_url:
+            return (
+                "deny",
+                "guardian_unconfigured",
+                "LOCALAI_ACS_URL is not configured (fail-closed)",
+            )
 
+        if not self.acs_master_key:
+            return (
+                "deny",
+                "guardian_key_missing",
+                "LOCALAI_ACS_MASTER_KEY(_FILE) is required to verify ACS Guardian signatures",
+            )
+
+        try:
+            import httpx
+
+            session_key = derive_acs_session_key(self.acs_master_key, session_id)
+            verify: Any = True
+            try:
+                from core import lane_tls
+
+                if lane_tls.enabled():
+                    verify = lane_tls.client_ssl_context()
+            except Exception:
+                pass
+
+            async with httpx.AsyncClient(timeout=self.timeout_s, verify=verify) as client:
+                session_pair = (session_id, caller)
+                if session_pair not in self._handshaken_sessions:
+                    hello_payload = {
+                        "jsonrpc": "2.0",
+                        "id": f"localai-hello-{uuid.uuid4()}",
+                        "method": "handshake/hello",
+                        "params": {
+                            "acs_version": "0.1.5",
+                            "session_id": session_id,
+                            "agent_id": caller,
+                        },
+                    }
+                    hello_resp = await client.post(self.acs_url, json=hello_payload)
+                    hello_resp.raise_for_status()
+                    hello_body = hello_resp.json()
+                    if not verify_acs_envelope(session_key, hello_body):
+                        return (
+                            "deny",
+                            "guardian_signature_invalid",
+                            "ACS Guardian ServerHello signature verification failed",
+                        )
+                    if not isinstance(hello_body.get("result"), dict):
+                        return (
+                            "deny",
+                            "guardian_handshake_failed",
+                            "ACS Guardian handshake/hello returned error",
+                        )
+                    self._handshaken_sessions.add(session_pair)
+
+                req_id = f"localai-mcp-{uuid.uuid4()}"
                 payload = {
                     "jsonrpc": "2.0",
-                    "id": "localai-mcp",
+                    "id": req_id,
                     "method": method,
                     "params": {
                         "acs_version": "0.1.5",
+                        "request_id": req_id,
+                        "timestamp": int(time.time() * 1000),
                         "metadata": {"session_id": session_id, "agent_id": caller},
                         "payload": params,
                     },
                 }
-                verify: Any = True
-                try:
-                    from core import lane_tls
+                resp = await client.post(self.acs_url, json=payload)
+                resp.raise_for_status()
+                body = resp.json()
 
-                    if lane_tls.enabled():
-                        verify = lane_tls.client_ssl_context()
-                except Exception:
-                    pass
-                async with httpx.AsyncClient(timeout=self.timeout_s, verify=verify) as client:
-                    resp = await client.post(self.acs_url, json=payload)
-                    resp.raise_for_status()
-                    body = resp.json()
-                result = body.get("result") if isinstance(body, dict) else None
-                if not isinstance(result, dict) or result.get("disposition") != "allow":
-                    rc = (
-                        str(result.get("reason_code", "guardian_denied"))
-                        if isinstance(result, dict)
-                        else "guardian_denied"
-                    )
-                    rsn = (
-                        str(result.get("reason", "denied by upstream ACS Guardian"))
-                        if isinstance(result, dict)
-                        else "upstream ACS Guardian denied or errored"
-                    )
-                    return ("deny", rc, rsn)
-            except Exception as exc:
-                return ("deny", "guardian_unavailable", f"Fail-closed deny: {exc}")
-
-        return ("allow", "allow", "admitted")
+            if not verify_acs_envelope(session_key, body):
+                return (
+                    "deny",
+                    "guardian_signature_invalid",
+                    "ACS Guardian response signature verification failed",
+                )
+            result = body.get("result") if isinstance(body, dict) else None
+            if not isinstance(result, dict) or result.get("disposition") != "allow":
+                rc = (
+                    str(result.get("reason_code", "guardian_denied"))
+                    if isinstance(result, dict)
+                    else "guardian_denied"
+                )
+                rsn = (
+                    str(result.get("reason", "denied by upstream ACS Guardian"))
+                    if isinstance(result, dict)
+                    else "upstream ACS Guardian denied or errored"
+                )
+                return ("deny", rc, rsn)
+            return (
+                "allow",
+                str(result.get("reason_code", "allow")),
+                str(result.get("reason", "allow")),
+            )
+        except Exception as exc:
+            return ("deny", "guardian_unavailable", f"Fail-closed deny: {exc}")
 
     async def handle_rpc(
         self,
@@ -321,80 +460,89 @@ class AcsMcpWrapper:
         ).strip()
         eff_session = (session_id or str(metadata.get("session_id") or "")).strip()
         request_hash = sha256_jcs(envelope)
-        eff_method = method if isinstance(method, str) and method else "__missing_method__"
 
-        disposition = "allow"
-        reason_code = "allow"
-        reason = "admitted"
-
-        if (
-            envelope.get("jsonrpc") != "2.0"
-            or not isinstance(method, str)
-            or method not in WRAPPED_MCP_METHODS
-        ):
-            disposition = "deny"
-            reason_code = "unsupported_mcp_method"
-            reason = f"Unsupported or unwrapped MCP method '{eff_method}'"
-        elif raw_params is not None and not isinstance(raw_params, dict):
-            disposition = "deny"
-            reason_code = "invalid_params"
-            reason = "params must be an object"
-        elif not eff_caller or not eff_session:
-            disposition = "deny"
-            reason_code = "missing_caller_identity"
-            reason = "Authenticated caller and session_id are required"
-        else:
-            disposition, reason_code, reason = self.policy.evaluate(method, params)
-            if disposition == "allow":
-                disposition, reason_code, reason = await self._consult_guardian(
-                    method,
-                    params,
-                    eff_caller,
-                    eff_session,
-                )
-
-        audit = self.audit_chain.append(
-            request_hash=request_hash,
-            method=eff_method,
-            caller=eff_caller or "anonymous",
-            session_id=eff_session or "__none__",
-            disposition=disposition,
-            reason_code=reason_code,
-            reason=reason,
-        )
-
-        if disposition != "allow":
+        def _deny(code: int, reason_code: str, reason: str) -> dict[str, Any]:
+            entry = self.audit_chain.append(
+                request_hash=request_hash,
+                method=str(method or "__invalid__"),
+                caller=eff_caller or "anonymous",
+                session_id=eff_session or "__missing__",
+                disposition="deny",
+                reason_code=reason_code,
+                reason=reason,
+            )
             return {
                 "jsonrpc": "2.0",
                 "id": rpc_id,
                 "error": {
-                    "code": -32008,
+                    "code": code,
                     "message": reason,
                     "data": {
                         "disposition": "deny",
                         "reason_code": reason_code,
-                        "chain_hash": audit.chain_hash,
+                        "chain_hash": entry.chain_hash,
                         "request_hash": request_hash,
                     },
                 },
             }
 
-        handler = self.handlers.get(eff_method)
-        if handler is not None:
-            output = handler(params)
-            if inspect.isawaitable(output):
-                output = await output
-        else:
-            output = {"accepted": True, "method": eff_method}
+        if not isinstance(method, str) or method not in WRAPPED_MCP_METHODS:
+            return _deny(
+                -32601,
+                "unsupported_mcp_method",
+                f"Method '{method}' is not in the wrapped protocols/MCP/* surface",
+            )
 
+        if not eff_caller or not eff_session:
+            return _deny(
+                -32008,
+                "missing_caller_identity",
+                "Authenticated caller and session_id are required for wrapped MCP calls",
+            )
+
+        disp, reason_code, reason = self.policy.evaluate(method, params)
+        if disp != "allow":
+            return _deny(-32008, reason_code, reason)
+
+        g_disp, g_code, g_reason = await self._consult_guardian(
+            method, params, eff_caller, eff_session
+        )
+        if g_disp != "allow":
+            err_code = -32005 if g_code in {
+                "guardian_unavailable",
+                "guardian_unconfigured",
+                "guardian_key_missing",
+                "guardian_signature_invalid",
+                "guardian_handshake_failed",
+            } else -32008
+            return _deny(err_code, g_code, g_reason)
+
+        handler = self.handlers.get(method)
+        handler_result: Any = {"ok": True, "method": method}
+        if handler is not None:
+            try:
+                maybe = handler(params)
+                handler_result = await maybe if inspect.isawaitable(maybe) else maybe
+            except Exception as exc:
+                return _deny(-32603, "handler_failed", f"MCP handler failed: {exc}")
+
+        entry = self.audit_chain.append(
+            request_hash=request_hash,
+            method=method,
+            caller=eff_caller,
+            session_id=eff_session,
+            disposition="allow",
+            reason_code=g_code,
+            reason=g_reason,
+        )
         return {
             "jsonrpc": "2.0",
             "id": rpc_id,
             "result": {
                 "disposition": "allow",
-                "reason_code": reason_code,
-                "chain_hash": audit.chain_hash,
+                "reason_code": g_code,
+                "chain_hash": entry.chain_hash,
                 "request_hash": request_hash,
-                "mcp": output,
+                "mcp": handler_result,
             },
         }
