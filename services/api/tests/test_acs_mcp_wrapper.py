@@ -31,7 +31,9 @@ def test_jcs_determinism() -> None:
     assert jcs_dumps(a) == jcs_dumps(b)
 
 
-def test_refuses_to_start_without_guardian_url_or_evaluator(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_refuses_to_start_without_guardian_url_or_evaluator(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.delenv("LOCALAI_ACS_URL", raising=False)
     with pytest.raises(RuntimeError, match="LOCALAI_ACS_URL is required"):
         AcsMcpWrapper()
@@ -193,7 +195,11 @@ def test_http_guardian_verifies_signatures_and_uses_unique_request_ids() -> None
             if req.get("method") == "handshake/hello":
                 reply = sign_acs_envelope(
                     sk,
-                    {"jsonrpc": "2.0", "id": req.get("id"), "result": {"server_hello": {"session_id": sid}}},
+                    {
+                        "jsonrpc": "2.0",
+                        "id": req.get("id"),
+                        "result": {"server_hello": {"session_id": sid}},
+                    },
                 )
             else:
                 seen_req_ids.append(str(params.get("request_id", "")))
@@ -243,7 +249,9 @@ def test_http_guardian_verifies_signatures_and_uses_unique_request_ids() -> None
 
         asyncio.run(_run())
         assert len(seen_req_ids) == 3
-        assert len(set(seen_req_ids)) == 3, "repeated identical MCP calls must carry distinct request_ids"
+        assert len(set(seen_req_ids)) == 3, (
+            "repeated identical MCP calls must carry distinct request_ids"
+        )
     finally:
         server.shutdown()
         server.server_close()

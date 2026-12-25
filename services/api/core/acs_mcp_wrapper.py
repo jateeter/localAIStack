@@ -102,7 +102,9 @@ def verify_acs_envelope(session_key: bytes, envelope: Any) -> bool:
     if not isinstance(sig, str) or not _HEX64_RE.match(sig):
         return False
     unsigned = {k: v for k, v in envelope.items() if k != "signature" and v is not None}
-    expected = hmac.new(session_key, jcs_dumps(unsigned).encode("utf-8"), hashlib.sha256).hexdigest()
+    expected = hmac.new(
+        session_key, jcs_dumps(unsigned).encode("utf-8"), hashlib.sha256
+    ).hexdigest()
     return hmac.compare_digest(sig.lower(), expected.lower())
 
 
@@ -508,13 +510,18 @@ class AcsMcpWrapper:
             method, params, eff_caller, eff_session
         )
         if g_disp != "allow":
-            err_code = -32005 if g_code in {
-                "guardian_unavailable",
-                "guardian_unconfigured",
-                "guardian_key_missing",
-                "guardian_signature_invalid",
-                "guardian_handshake_failed",
-            } else -32008
+            err_code = (
+                -32005
+                if g_code
+                in {
+                    "guardian_unavailable",
+                    "guardian_unconfigured",
+                    "guardian_key_missing",
+                    "guardian_signature_invalid",
+                    "guardian_handshake_failed",
+                }
+                else -32008
+            )
             return _deny(err_code, g_code, g_reason)
 
         handler = self.handlers.get(method)
