@@ -203,6 +203,12 @@ services:
       # live in /app/state/clock, on the state bind mount. Unset, the clock is
       # minted per process and not persisted.
       LOCALAI_INSTANCE_UUID: "${LOCALAI_INSTANCE_UUID:-}"
+      # Mandatory upstream OWASP ACS Guardian endpoint for wrapped protocols/MCP/*
+      # calls (localAIStack#197, RealityEngine_CI#928). Fail-closed: the MCP
+      # wrapper refuses to start without LOCALAI_ACS_URL.
+      LOCALAI_ACS_URL: "${LOCALAI_ACS_URL:-https://host.docker.internal:3001/api/acs}"
+      LOCALAI_ACS_MASTER_KEY: "${LOCALAI_ACS_MASTER_KEY:-}"
+      LOCALAI_ACS_MASTER_KEY_FILE: "${LOCALAI_ACS_MASTER_KEY_FILE:-}"
       RE_SSL_VERIFY: "false"
       # This stack's own machines, not the RealityEngine_Machines corpus.
       # MACHINES_DIR is deliberately not set here: it means the corpus repo
