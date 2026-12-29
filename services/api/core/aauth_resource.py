@@ -192,6 +192,8 @@ try:
     )
     from cryptography.hazmat.primitives.asymmetric.ed25519 import (  # type: ignore[import-not-found]
         Ed25519PrivateKey as _CryptoEd25519PrivateKey,
+    )
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (  # type: ignore[import-not-found]
         Ed25519PublicKey as _CryptoEd25519PublicKey,
     )
 
@@ -1051,9 +1053,11 @@ class AAuthResourceVerifier:
         if not isinstance(jti, str) or not jti:
             raise AAuthResourceError("invalid_signature", "agent JWT missing jti")
         parent_agent = payload.get("parent_agent")
-        if parent_agent is not None:
-            if not isinstance(parent_agent, str) or not _check_sub_agent_derivation(sub, parent_agent):
-                raise AAuthResourceError("invalid_signature", "invalid sub-agent derivation")
+        if parent_agent is not None and (
+            not isinstance(parent_agent, str)
+            or not _check_sub_agent_derivation(sub, parent_agent)
+        ):
+            raise AAuthResourceError("invalid_signature", "invalid sub-agent derivation")
 
         cnf = payload.get("cnf")
         if not isinstance(cnf, dict) or not isinstance(cnf.get("jwk"), dict):
