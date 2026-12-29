@@ -55,7 +55,9 @@ async def authorize(request: Request, authorization: str = Header(default="")):
         raise HTTPException(503, "IFRS evidence tools are not configured")
     if not hmac.compare_digest(authorization, "Bearer " + token):
         headers = (
-            AAuthResourceError("invalid_signature", "Invalid service credential").challenge_headers()
+            AAuthResourceError(
+                "invalid_signature", "Invalid service credential"
+            ).challenge_headers()
             if get_verifier().is_configured
             else None
         )

@@ -224,7 +224,7 @@ def ed25519_verify(pub32: bytes, message: bytes, sig64: bytes) -> bool:
         try:
             _CryptoEd25519PublicKey.from_public_bytes(pub32).verify(sig64, message)
             return True
-        except (_CryptoInvalidSig, ValueError):
+        except _CryptoInvalidSig, ValueError:
             return False
     return _ed25519_verify_pure(pub32, message, sig64)
 
@@ -552,7 +552,9 @@ def parse_signature_key_header(
         try:
             params = _parse_sf_params(param_part) if param_part else {}
         except ValueError as exc:
-            raise AAuthResourceError("invalid_signature", f"bad Signature-Key params: {exc}") from exc
+            raise AAuthResourceError(
+                "invalid_signature", f"bad Signature-Key params: {exc}"
+            ) from exc
         found[k] = (scheme_tok, params)
     if label not in found:
         raise AAuthResourceError("invalid_signature", f"Signature-Key missing label {label!r}")
@@ -608,7 +610,9 @@ def parse_signature_input(
         try:
             params = _parse_sf_params(param_part) if param_part.strip() else {}
         except ValueError as exc:
-            raise AAuthResourceError("invalid_signature", f"bad Signature-Input params: {exc}") from exc
+            raise AAuthResourceError(
+                "invalid_signature", f"bad Signature-Input params: {exc}"
+            ) from exc
         return components, params, rest
     raise AAuthResourceError("invalid_signature", f"Signature-Input missing label {label!r}")
 
@@ -626,7 +630,9 @@ def parse_signature_header(header_value: str, *, label: str = "sig") -> bytes:
         try:
             return base64.b64decode(rest[1:-1].encode("ascii"), validate=True)
         except Exception as exc:
-            raise AAuthResourceError("invalid_signature", f"invalid Signature base64: {exc}") from exc
+            raise AAuthResourceError(
+                "invalid_signature", f"invalid Signature base64: {exc}"
+            ) from exc
     raise AAuthResourceError("invalid_signature", f"Signature missing label {label!r}")
 
 
@@ -676,7 +682,9 @@ def build_signature_base(
             raise AAuthResourceError("invalid_input", f"unsupported derived component {comp!r}")
         else:
             if comp != comp.lower():
-                raise AAuthResourceError("invalid_input", f"header component must be lowercase: {comp!r}")
+                raise AAuthResourceError(
+                    "invalid_input", f"header component must be lowercase: {comp!r}"
+                )
             if comp not in lower:
                 raise AAuthResourceError("invalid_input", f"covered header {comp!r} absent")
             val = lower[comp].strip()
@@ -921,14 +929,18 @@ class AAuthResourceVerifier:
 
     def set_policy(self, patch: Any) -> dict[str, Any]:
         if not isinstance(patch, dict):
-            raise AAuthResourceError("invalid_input", "policy must be a JSON object", status_code=400)
+            raise AAuthResourceError(
+                "invalid_input", "policy must be a JSON object", status_code=400
+            )
         next_window = self._window
         next_nonce = self._require_nonce
         next_alg = self._require_alg
         if "signatureWindowSeconds" in patch:
             raw_w = patch["signatureWindowSeconds"]
             if isinstance(raw_w, bool) or not isinstance(raw_w, int):
-                raise AAuthResourceError("invalid_input", "signatureWindowSeconds must be an integer", status_code=400)
+                raise AAuthResourceError(
+                    "invalid_input", "signatureWindowSeconds must be an integer", status_code=400
+                )
             if raw_w < MIN_SIGNATURE_WINDOW_SECONDS or raw_w > MAX_SIGNATURE_WINDOW_SECONDS:
                 raise AAuthResourceError(
                     "invalid_input",
@@ -938,11 +950,15 @@ class AAuthResourceVerifier:
             next_window = raw_w
         if "requireNonce" in patch:
             if not isinstance(patch["requireNonce"], bool):
-                raise AAuthResourceError("invalid_input", "requireNonce must be a boolean", status_code=400)
+                raise AAuthResourceError(
+                    "invalid_input", "requireNonce must be a boolean", status_code=400
+                )
             next_nonce = patch["requireNonce"]
         if "requireAlg" in patch:
             if not isinstance(patch["requireAlg"], bool):
-                raise AAuthResourceError("invalid_input", "requireAlg must be a boolean", status_code=400)
+                raise AAuthResourceError(
+                    "invalid_input", "requireAlg must be a boolean", status_code=400
+                )
             next_alg = patch["requireAlg"]
         self._window = next_window
         self._require_nonce = next_nonce
@@ -959,9 +975,13 @@ class AAuthResourceVerifier:
             )
         auth = (authorization or "").strip()
         if not auth:
-            raise AAuthResourceError("unauthorized", "missing Authorization header", status_code=401)
+            raise AAuthResourceError(
+                "unauthorized", "missing Authorization header", status_code=401
+            )
         if not auth.startswith("Bearer "):
-            raise AAuthResourceError("unauthorized", "Authorization must use Bearer scheme", status_code=401)
+            raise AAuthResourceError(
+                "unauthorized", "Authorization must use Bearer scheme", status_code=401
+            )
         if not hmac.compare_digest(auth[len("Bearer ") :].strip(), token):
             raise AAuthResourceError("forbidden", "invalid operator policy token", status_code=403)
 
@@ -999,7 +1019,9 @@ class AAuthResourceVerifier:
                 try:
                     _, pub32 = validate_public_jwk(cand)
                 except ValueError as exc:
-                    raise AAuthResourceError("invalid_signature", f"invalid issuer JWK: {exc}") from exc
+                    raise AAuthResourceError(
+                        "invalid_signature", f"invalid issuer JWK: {exc}"
+                    ) from exc
                 return pub32
         if self._jwks_resolver is not None:
             refreshed = self._jwks_resolver(norm, kid)
@@ -1010,11 +1032,15 @@ class AAuthResourceVerifier:
                         try:
                             _, pub32 = validate_public_jwk(cand)
                         except ValueError as exc:
-                            raise AAuthResourceError("invalid_signature", f"invalid refreshed JWK: {exc}") from exc
+                            raise AAuthResourceError(
+                                "invalid_signature", f"invalid refreshed JWK: {exc}"
+                            ) from exc
                         return pub32
         raise AAuthResourceError("unknown_key", f"unknown issuer key {kid!r}")
 
-    def verify_agent_token(self, token: str, *, now: int | None = None) -> tuple[dict[str, Any], str]:
+    def verify_agent_token(
+        self, token: str, *, now: int | None = None
+    ) -> tuple[dict[str, Any], str]:
         cur = self._now() if now is None else now
         try:
             header, payload, sig, signing_input = decode_jws_parts(token)
@@ -1037,7 +1063,12 @@ class AAuthResourceVerifier:
 
         iat = payload.get("iat")
         exp = payload.get("exp")
-        if isinstance(iat, bool) or not isinstance(iat, int) or isinstance(exp, bool) or not isinstance(exp, int):
+        if (
+            isinstance(iat, bool)
+            or not isinstance(iat, int)
+            or isinstance(exp, bool)
+            or not isinstance(exp, int)
+        ):
             raise AAuthResourceError("invalid_signature", "agent JWT missing integer iat/exp")
         if exp <= iat or (exp - iat) > MAX_TOKEN_TTL_SECONDS:
             raise AAuthResourceError("invalid_signature", "agent JWT lifetime exceeds 24h")
@@ -1054,8 +1085,7 @@ class AAuthResourceVerifier:
             raise AAuthResourceError("invalid_signature", "agent JWT missing jti")
         parent_agent = payload.get("parent_agent")
         if parent_agent is not None and (
-            not isinstance(parent_agent, str)
-            or not _check_sub_agent_derivation(sub, parent_agent)
+            not isinstance(parent_agent, str) or not _check_sub_agent_derivation(sub, parent_agent)
         ):
             raise AAuthResourceError("invalid_signature", "invalid sub-agent derivation")
 
@@ -1139,7 +1169,11 @@ class AAuthResourceVerifier:
                 required_input=req_comps,
             )
 
-        if not self._allowed_authorities or not authority or authority not in self._allowed_authorities:
+        if (
+            not self._allowed_authorities
+            or not authority
+            or authority not in self._allowed_authorities
+        ):
             raise AAuthResourceError(
                 "invalid_signature",
                 f"authority {authority!r} does not match configured resource authorities",

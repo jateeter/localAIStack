@@ -117,7 +117,9 @@ def test_rfc8032_pure_python_and_jose_hygiene():
     assert not ar._ed25519_verify_pure(pub1, b"", flipped)
 
     with pytest.raises(ValueError, match="private member"):
-        ar.validate_public_jwk({"kty": "OKP", "crv": "Ed25519", "x": ar.b64u_encode(pub1), "d": "x"})
+        ar.validate_public_jwk(
+            {"kty": "OKP", "crv": "Ed25519", "x": ar.b64u_encode(pub1), "d": "x"}
+        )
     with pytest.raises(ValueError, match="unsupported JWK alg"):
         ar.validate_public_jwk(
             {"kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "x": ar.b64u_encode(pub1)}
@@ -188,7 +190,10 @@ def test_discovery_and_runtime_verification_policy():
         ).status_code
         == 400
     )
-    assert client.get("/aauth/verification-policy", headers=auth).json()["signatureWindowSeconds"] == 60
+    assert (
+        client.get("/aauth/verification-policy", headers=auth).json()["signatureWindowSeconds"]
+        == 60
+    )
 
     # Valid update reflects immediately in discovery without restart
     upd = client.put(
@@ -351,7 +356,7 @@ def test_evidence_endpoints_aauth_replaces_bearer_for_agents(tmp_path, monkeypat
         headers={
             "Content-Type": "application/json",
             "Authorization": "Bearer legacy-service-token",
-            "Signature-Key": "sig=hwk;kty=\"OKP\"",
+            "Signature-Key": 'sig=hwk;kty="OKP"',
         },
     )
     assert r_bad_aauth.status_code == 401
@@ -392,7 +397,12 @@ def test_rag_routes_enforce_aauth_when_enabled_or_headers_present(monkeypatch):
 
     # Default RE_AAUTH_ENFORCE_RAG=false: unsigned passes, invalid AAuth header fails closed 401
     monkeypatch.delenv("RE_AAUTH_ENFORCE_RAG", raising=False)
-    assert client.post("/rag/retrieve", content=body, headers={"Content-Type": "application/json"}).status_code == 200
+    assert (
+        client.post(
+            "/rag/retrieve", content=body, headers={"Content-Type": "application/json"}
+        ).status_code
+        == 200
+    )
     assert (
         client.post(
             "/rag/retrieve",

@@ -212,7 +212,9 @@ class RetrieveResponse(BaseModel):
     sources: list[str]
 
 
-@router.post("/retrieve", response_model=RetrieveResponse, dependencies=[Depends(require_rag_aauth)])
+@router.post(
+    "/retrieve", response_model=RetrieveResponse, dependencies=[Depends(require_rag_aauth)]
+)
 async def retrieve_only(req: RetrieveRequest):
     """Retrieval alone: search, re-rank, and write the retrieval signal — no LLM.
 
