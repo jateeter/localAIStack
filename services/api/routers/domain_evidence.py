@@ -7,20 +7,59 @@ import uuid
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.aauth_resource import (
+    AAuthResourceError,
+    allow_legacy_bearer_evidence,
+    get_verifier,
+    has_aauth_headers,
+    verify_fastapi_request,
+)
 from core.domain_evidence import EDITION, EvidenceIndex, Unresolved
 
 router = APIRouter(prefix="/rag/evidence", tags=["domain-evidence"])
 
 
-def authorize(authorization: str = Header(default="")):
+async def authorize(request: Request, authorization: str = Header(default="")):
+    """Authorize evidence callers via AAuth draft 00 (AAUTH-13, #233).
+
+    - Requests carrying AAuth signature headers are always verified fail-closed
+      via `AAuthResourceVerifier` (no Bearer fallback).
+    - When AAuth is configured, legacy `IFRS_EVIDENCE_TOKEN` Bearer auth is off
+      by default (D5) unless `AAUTH_ALLOW_LEGACY_BEARER_EVIDENCE=true` is set
+      during Phase C migration (removed in CI#1212).
+    """
+    if has_aauth_headers(request):
+        await verify_fastapi_request(request)
+        return
+
+    if not allow_legacy_bearer_evidence():
+        err = AAuthResourceError("invalid_signature", "AAuth HTTP signature required")
+        raise HTTPException(
+            status_code=401,
+            detail={"error": err.code, "message": err.message},
+            headers=err.challenge_headers(),
+        )
+
     token = os.environ.get("IFRS_EVIDENCE_TOKEN", "")
     if not token:
+        if get_verifier().is_configured:
+            err = AAuthResourceError("invalid_signature", "AAuth HTTP signature required")
+            raise HTTPException(
+                status_code=401,
+                detail={"error": err.code, "message": err.message},
+                headers=err.challenge_headers(),
+            )
         raise HTTPException(503, "IFRS evidence tools are not configured")
     if not hmac.compare_digest(authorization, "Bearer " + token):
-        raise HTTPException(401, "Invalid service credential")
+        headers = (
+            AAuthResourceError("invalid_signature", "Invalid service credential").challenge_headers()
+            if get_verifier().is_configured
+            else None
+        )
+        raise HTTPException(401, "Invalid service credential", headers=headers)
 
 
 @lru_cache

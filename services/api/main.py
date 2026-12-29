@@ -10,6 +10,7 @@ from core.bridge_binding import EngineAffinityMiddleware
 from core.metrics import MetricsMiddleware
 from core.participant_clock import ClockMiddleware, clock
 from routers import (
+    aauth,
     chat,
     domain_evidence,
     graph,
@@ -179,6 +180,7 @@ app.add_middleware(ClockMiddleware)
 app.add_middleware(MetricsMiddleware)
 
 app.include_router(health.router)
+app.include_router(aauth.router)
 app.include_router(metrics_router.router)
 app.include_router(chat.router)
 app.include_router(models.router)
