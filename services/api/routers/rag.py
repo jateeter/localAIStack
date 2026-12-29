@@ -1,12 +1,13 @@
 import os
 import tempfile
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pydantic import BaseModel, Field
 
 from core import llm_drift, rag_documents
+from core.aauth_resource import require_rag_aauth
 from core.document_loaders import LOADERS
 from core.graph_run import run_graph
 from core.vector_store import get_health_vector_store, get_qdrant_client, get_vector_store
@@ -49,7 +50,7 @@ def _store_for(collection: str):
     return get_vector_store()
 
 
-@router.post("/ingest/text")
+@router.post("/ingest/text", dependencies=[Depends(require_rag_aauth)])
 async def ingest_text(req: IngestTextRequest, collection: str | None = Query(None)):
     """Chunk and embed ``text`` into ``collection`` (default ``localai_docs``)."""
     coll = _collection(collection)
@@ -66,7 +67,7 @@ async def ingest_text(req: IngestTextRequest, collection: str | None = Query(Non
     return {"ingested_chunks": len(ids), "source": req.source, "collection": coll}
 
 
-@router.post("/ingest/file")
+@router.post("/ingest/file", dependencies=[Depends(require_rag_aauth)])
 async def ingest_file(file: UploadFile = File(...), collection: str | None = Query(None)):
     """Load, chunk and embed an uploaded file into ``collection`` (default ``localai_docs``)."""
     coll = _collection(collection)
@@ -95,7 +96,7 @@ async def ingest_file(file: UploadFile = File(...), collection: str | None = Que
 # ── The Manager's localAI panel (Manager#298): what each collection holds ─────
 
 
-@router.get("/documents")
+@router.get("/documents", dependencies=[Depends(require_rag_aauth)])
 async def list_documents(collection: str | None = Query(None)):
     """Each source in ``collection`` with its chunk count, seed flag and ingest time."""
     coll = _collection(collection)
@@ -103,7 +104,7 @@ async def list_documents(collection: str | None = Query(None)):
     return rag_documents.list_sources(get_qdrant_client(), coll)
 
 
-@router.delete("/documents")
+@router.delete("/documents", dependencies=[Depends(require_rag_aauth)])
 async def delete_document(source: str = Query(...), collection: str | None = Query(None)):
     """Remove ``source`` and every chunk of it from ``collection``.
 
@@ -129,7 +130,7 @@ class InspectRequest(BaseModel):
     k: int = Field(5, ge=1, le=50)
 
 
-@router.post("/inspect")
+@router.post("/inspect", dependencies=[Depends(require_rag_aauth)])
 async def inspect(req: InspectRequest):
     """The top-k chunks for a question, with scores: what retrieval would rank.
 
@@ -173,7 +174,7 @@ async def status():
     }
 
 
-@router.post("/query", response_model=QueryResponse)
+@router.post("/query", response_model=QueryResponse, dependencies=[Depends(require_rag_aauth)])
 async def query(req: QueryRequest):
     graph = get_rag_graph()
     # Off the event loop, under the configured recursion limit (core/graph_run, #173).
@@ -211,7 +212,9 @@ class RetrieveResponse(BaseModel):
     sources: list[str]
 
 
-@router.post("/retrieve", response_model=RetrieveResponse)
+@router.post(
+    "/retrieve", response_model=RetrieveResponse, dependencies=[Depends(require_rag_aauth)]
+)
 async def retrieve_only(req: RetrieveRequest):
     """Retrieval alone: search, re-rank, and write the retrieval signal — no LLM.
 
