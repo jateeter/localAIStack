@@ -2,12 +2,20 @@
 # Ollama runs NATIVELY on macOS (M1 Metal acceleration via `ollama serve`)
 # This compose manages: Qdrant, Redis, FastAPI orchestration, Open WebUI, Loki, Grafana
 
+# The project name is fixed here rather than taken from the checkout's directory,
+# and RE_COMPOSE_PREFIX (unset: no prefix, today's name) gives a second workspace
+# on the same Docker its own projects, volumes and images (RealityEngine_CI
+# scripts/nightly-regression.sh; owner, 2026-12-30).
+name: ${RE_COMPOSE_PREFIX:-}localaistack
+
 services:
 
   # ── Log Aggregation (Loki) ───────────────────────────────────────────────────
   # Port 4100 kept bound to host: the Docker logging driver runs on the host
   # daemon and needs localhost:4100 to push logs into this compose network.
   loki:
+    labels:
+      org.realityengine.stack: localaistack
     image: grafana/loki:3.5.10
     container_name: localai_loki
     restart: unless-stopped
@@ -26,6 +34,8 @@ services:
   # ── Metrics (Prometheus) ─────────────────────────────────────────────────────
   # v3.15.1, with RealityEngine_CI (config/shared-service-versions.json). Scrapes Loki and itself; browse at http://localhost:4090
   prometheus:
+    labels:
+      org.realityengine.stack: localaistack
     image: prom/prometheus:v3.15.1
     container_name: localai_prometheus
     restart: unless-stopped
@@ -53,6 +63,8 @@ services:
   # Pre-provisioned with the Loki datasource and the "localAIStack Overview"
   # dashboard from config/dashboards/.  Browse at http://localhost:4002
   grafana:
+    labels:
+      org.realityengine.stack: localaistack
     image: grafana/grafana:11.6.1
     container_name: localai_grafana
     restart: unless-stopped
@@ -90,6 +102,8 @@ services:
   #                     read or write Qdrant; nothing creates this collection now.
   # Engines connect via host.docker.internal:4333 from their Docker network.
   qdrant:
+    labels:
+      org.realityengine.stack: localaistack
     # The server tracks qdrant-client (services/api/requirements.txt): the client
     # refuses to vouch for a server more than one minor away and warned on every
     # connection while this was v1.14.1 against client 1.19.1. 1.19 cannot open
@@ -126,6 +140,8 @@ services:
 
   # ── Cache + LangGraph Checkpointer ───────────────────────────────────────────
   redis:
+    labels:
+      org.realityengine.stack: localaistack
     image: redis:7.4-alpine
     container_name: localai_redis
     restart: unless-stopped
@@ -150,6 +166,8 @@ services:
 
   # ── RAG / LangGraph Orchestration API ────────────────────────────────────────
   api:
+    labels:
+      org.realityengine.stack: localaistack
     build:
       context: .
       dockerfile: services/api/Dockerfile
@@ -257,6 +275,8 @@ services:
 
   # ── Browser UI (chat with Ollama models) ─────────────────────────────────────
   open-webui:
+    labels:
+      org.realityengine.stack: localaistack
     image: ghcr.io/open-webui/open-webui:v0.11.3
     container_name: localai_webui
     restart: unless-stopped
