@@ -62,7 +62,6 @@ import pathlib
 import httpx
 import structlog
 
-from core.engine_reads import ENGINE_SNAPSHOT_TIMEOUT
 from core import (
     engine_fanout,
     health_bands,
@@ -72,6 +71,7 @@ from core import (
     source_observations,
 )
 from core.bridge_binding import bind
+from core.engine_reads import ENGINE_SNAPSHOT_TIMEOUT
 from core.pe_sources import (
     activate_sensor_source,
     clear_activation_memo,

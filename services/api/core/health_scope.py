@@ -113,7 +113,7 @@ def reconcile(
         # a request. Diagnostics must preserve reconcile()'s never-raises rule.
         try:
             request = exc.request
-        except (AttributeError, RuntimeError):
+        except AttributeError, RuntimeError:
             request = None
         log.warning(
             "health_scope.reconcile_failed",
