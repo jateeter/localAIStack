@@ -28,3 +28,9 @@ V0.0.3 remains closed. This is V0.0.4 work and does not close remaining Mosquitt
 ## Host-pressure limitation
 
 Claude reports swap thrashing during the live UI run. Read-only host measurements corroborate 16GiB physical RAM and 23,602.44MiB swap used out of28,672MiB allocated, with extensive compression/swap activity. Manager requests can exceed their10s deadline too. The snapshot-read fix does not eliminate host memory pressure or qualify its resource capacity. No processes were stopped or memory/VM configuration changed. A reviewed deployment and a controlled capacity/response-latency run remain necessary; arbitrary timeout inflation is not a substitute. RSS alone under compression/swap is not a reliable attribution of each process's total memory footprint.
+
+## Claude review correction
+
+Claude's review of cd77518 correctly identified that `/chat` is asynchronous but called `current_health_state()` synchronously. Cold sequential fan-out with the longer read budget could block the API event loop. The handler now awaits `run_in_threadpool(current_health_state)`, matching its existing LLM invocation path. Streaming and non-streaming regressions hold a mock health read blocked in a worker while an event-loop callback runs, assert a different thread identity, then verify context injection and the final response. Both tests fail if the read runs on the event-loop thread. No engine or model is contacted.
+
+After this correction: **449 passed,15 skipped** in the pinned non-e2e suite;37 targeted chat/read-budget/phase2 tests passed. The previous successful and failed results remain retained separately. Live deployment remains pending peer coordination.
