@@ -1,0 +1,17 @@
+[
+  {
+    "error": "ReadTimeout",
+    "case": "old-sensor",
+    "elapsedSeconds": 3.116,
+    "serverErrorDelta": 2
+  },
+  {
+    "status": 200,
+    "bytes": 3015244,
+    "sha256": "2a3794e7248142eca487a1b3589ccb92657e8f3fb93bc47e912244f56134ae72",
+    "cells": 7600,
+    "case": "snapshot-read",
+    "elapsedSeconds": 4.009,
+    "serverErrorDelta": 0
+  }
+]

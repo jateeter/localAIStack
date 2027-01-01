@@ -1,0 +1,22 @@
+(require :asdf)
+(load "/Users/johnt/quicklisp/setup.lisp")
+(asdf:load-asd "/Users/johnt/workspace/GitHub/RealityEngine_LSP/reality-engine-lsp.asd")
+(ql:quickload :reality-engine-lsp :silent t)
+(in-package #:reality-engine-lsp)
+(let* ((probe (usocket:socket-listen "127.0.0.1" 0 :reuse-address t))
+       (port (usocket:get-local-port probe)))
+  (usocket:socket-close probe)
+  (let* ((acceptor (make-instance 'tls-acceptor :address "127.0.0.1" :port port
+          :tls-context (make-server-tls-context t)
+          :dispatch-table (list (hunchentoot:create-prefix-dispatcher "/" (lambda ()
+             (setf (hunchentoot:content-type*) "application/json")
+             (sleep 1.5)
+             (json-stringify (obj "state" (obj "perceptualSpace" (make-array 7600 :initial-element 0))
+                                  "padding" (make-string 3000000 :initial-element #\a)))))))))
+    (unwind-protect
+      (progn
+        (hunchentoot:start acceptor)
+        (with-open-file (s (uiop:getenv "EI_FIXTURE_PORT_FILE") :direction :output :if-exists :supersede)
+          (format s "~a" port))
+        (loop repeat 120 until (probe-file (uiop:getenv "EI_FIXTURE_STOP_FILE")) do (sleep 0.5)))
+      (hunchentoot:stop acceptor))))

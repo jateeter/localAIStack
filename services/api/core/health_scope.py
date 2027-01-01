@@ -29,6 +29,7 @@ import httpx
 import structlog
 
 from core import lane_tls, participant_clock, source_observations
+from core.engine_reads import ENGINE_SNAPSHOT_TIMEOUT
 from core.health_bands import (
     GRADE_VALUE,
     BandTable,
@@ -108,12 +109,27 @@ def reconcile(
                 return _reconcile(pe_url, own, table)
         return _reconcile(pe_url, client, table)
     except Exception as exc:
-        log.warning("health_scope.reconcile_failed", pe_url=pe_url, error=str(exc))
+        # HTTPX raises RuntimeError when an exception was constructed without
+        # a request. Diagnostics must preserve reconcile()'s never-raises rule.
+        try:
+            request = exc.request
+        except AttributeError, RuntimeError:
+            request = None
+        log.warning(
+            "health_scope.reconcile_failed",
+            pe_url=pe_url,
+            error=str(exc),
+            error_type=type(exc).__name__,
+            method=request.method if request is not None else None,
+            path=request.url.path if request is not None else None,
+        )
         return {"pe_url": pe_url, "error": str(exc)}
 
 
 def _reconcile(pe_url: str, client: httpx.Client, table: BandTable) -> dict:
-    status_resp = client.get(f"{pe_url}/api/integrations/healthkit/status")
+    status_resp = client.get(
+        f"{pe_url}/api/integrations/healthkit/status", timeout=ENGINE_SNAPSHOT_TIMEOUT
+    )
     status = status_resp.json() if status_resp.status_code == 200 else {}
     scope = status.get("scope") or {"declared": False, "generation": 0, "types": {}}
     bridge_id = status.get("bridgeId") or "healthkit-ios-bridge"
@@ -121,7 +137,7 @@ def _reconcile(pe_url: str, client: httpx.Client, table: BandTable) -> dict:
     generation = int(scope.get("generation") or 0)
     type_state = {t: (v or {}).get("state") for t, v in (scope.get("types") or {}).items()}
 
-    sources_resp = client.get(f"{pe_url}/api/sources")
+    sources_resp = client.get(f"{pe_url}/api/sources", timeout=ENGINE_SNAPSHOT_TIMEOUT)
     raw = sources_resp.json() if sources_resp.status_code == 200 else {}
     sources = raw if isinstance(raw, list) else raw.get("sources", [])
 
@@ -263,7 +279,7 @@ def write_rollup(
     which is the pre-data contribution core/pe_sources.py rules out.
     """
     if existing is None:
-        raw = client.get(f"{pe_url}/api/sources").json()
+        raw = client.get(f"{pe_url}/api/sources", timeout=ENGINE_SNAPSHOT_TIMEOUT).json()
         items = raw if isinstance(raw, list) else raw.get("sources", [])
         existing = {s.get("sensorId"): s for s in items if s.get("type") == "sensor"}
     if state is None and not (existing.get(ROLLUP_SENSOR_ID) or {}).get("active"):

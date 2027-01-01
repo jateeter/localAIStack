@@ -90,7 +90,7 @@ async def chat(
     if inject_health:
         from core.reality_bridge import current_health_state
 
-        health_state = current_health_state()
+        health_state = await run_in_threadpool(current_health_state)
         if health_state:
             lc_messages = _inject_health_context(lc_messages, health_state)
 

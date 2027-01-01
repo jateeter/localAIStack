@@ -71,6 +71,7 @@ from core import (
     source_observations,
 )
 from core.bridge_binding import bind
+from core.engine_reads import ENGINE_SNAPSHOT_TIMEOUT
 from core.pe_sources import (
     activate_sensor_source,
     clear_activation_memo,
@@ -897,7 +898,10 @@ def get_current_health_state(re_url: str | None = None) -> str | None:
         with participant_clock.engine_client(
             timeout=_SENSOR_TIMEOUT, verify=lane_tls.httpx_verify()
         ) as client:
-            r = client.get(f"{re_url or _re_url()}/api/perceptual-simulation/state")
+            r = client.get(
+                f"{re_url or _re_url()}/api/perceptual-simulation/state",
+                timeout=ENGINE_SNAPSHOT_TIMEOUT,
+            )
             r.raise_for_status()
             ps = r.json().get("state", {}).get("perceptualSpace", [])
             # Prefer live output; fall back to carry when classifier is silent.
