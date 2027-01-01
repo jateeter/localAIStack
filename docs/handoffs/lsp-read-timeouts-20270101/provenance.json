@@ -1,0 +1,19 @@
+{
+  "lspSourceRevision": "198eb828516d029f03ca1f8dda68aa3af95df3fd",
+  "localAIBase": "17ef1c789bb724b64874ba6acbed1eb299066198",
+  "python": "3.15.2",
+  "httpx": "0.29.0",
+  "scope": "isolated loopback TLS listener using existing Lisp TLS/HTTP code; no corpus or authority/actuation; not deployment qualification",
+  "checksums": {
+    "targeted-tests.log": "5f6613b5aafee967432c35ec32dff76ffdd8db7f028c8ef4ca540060716209bc",
+    "executed-client.py": "fbc49be884307d798bd83915d024c0005c43793b218f673b632428b6ac1c6f85",
+    "pinned-unit-tests.log": "1d86de76316c8eda134139b63fd53146ad375b1c449781c2c7caa898577ec86f",
+    "executed-orchestrator.py": "f19c79b1965f9e0d9282d4ade998033e1aa4aeda1f7f73c05db88f24305e5527",
+    "read-measurements.json": "5211f4237cbc9afe86d520dab9133560e26f38217a2186459a5778b76c87fd5f",
+    "README.md": "b13d49d34b549df06d3530c3c5cd29285fa0166edee3c5d7ebbaa74c3eab7673",
+    "lsp-fixture.log": "4228b2b72c9055f297e5a8e2f292d3cfb3c775af2dbee9ae31d42507f1831a91",
+    "lsp-tls-qualification.json": "f165cb4b819908754e36beb45a286cc7b29cbebf5919ca415ed7f4acb2248536",
+    "final-pinned-unit-tests.log": "7bc8534144ba1d530e42aa3521807ae3018cb58d5a1bffe63104940b4f0085d9",
+    "executed-fixture.lisp": "8c2cf44f02ff512394ff91fbfd3eacc8a4e746a3ea447d129de8bd736dc028f2"
+  }
+}

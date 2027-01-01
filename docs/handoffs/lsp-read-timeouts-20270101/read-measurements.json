@@ -1,0 +1,16 @@
+[
+  {
+    "at": "2027-01-01T17:01:52.974944+00:00",
+    "path": "/api/machines?summary=true",
+    "metrics": "200 22170002 16.524261 16.626814",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "at": "2027-01-01T17:01:57.525054+00:00",
+    "path": "/api/perceptual-simulation/state",
+    "metrics": "200 24471383 4.439571 4.479687",
+    "stderr": "",
+    "exit": 0
+  }
+]

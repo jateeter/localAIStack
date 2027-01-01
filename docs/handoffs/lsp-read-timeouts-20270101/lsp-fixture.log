@@ -1,0 +1,5 @@
+127.0.0.1 - [2027-01-01 09:11:01] "GET /snapshot HTTP/1.1" 200 3015244 "-" "python-httpx/0.29.0"
+[2027-01-01 09:11:01 [ERROR]] An I/O error occurred: undocumented reason (SSL_get_error: 5). ERR_print_errors(): 0030BC6F01000000:error:80000020:system library:tls_retry_write_records:Broken pipe:ssl/record/methods/tls_common.c:2029:tls_retry_write_records failure
+
+[2027-01-01 09:11:01 [ERROR]] Error while processing connection: A failure in the SSL library occurred on handle #.(SB-SYS:INT-SAP #X74B9D1D800) (SSL_get_error: 1). ERR_print_errors(): 
+127.0.0.1 - [2027-01-01 09:11:03] "GET /snapshot HTTP/1.1" 200 3015244 "-" "python-httpx/0.29.0"
